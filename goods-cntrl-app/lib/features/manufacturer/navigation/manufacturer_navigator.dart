@@ -4,14 +4,20 @@ import '../../../core/widgets/business_qr_dialog.dart';
 import '../../../domain/models/business.dart';
 import '../../../domain/models/product.dart';
 import '../../../domain/models/user_profile.dart';
+import '../launcher/network_member_detail_launcher.dart';
 import '../launcher/product_editor_launcher.dart';
 import '../launcher/user_editor_launcher.dart';
 
 class ManufacturerNavigator {
-  ManufacturerNavigator(this._productEditorLauncher, this._userEditorLauncher);
+  ManufacturerNavigator(
+    this._productEditorLauncher,
+    this._userEditorLauncher,
+    this._memberDetailLauncher,
+  );
 
   final ProductEditorLauncher _productEditorLauncher;
   final UserEditorLauncher _userEditorLauncher;
+  final NetworkMemberDetailLauncher _memberDetailLauncher;
 
   Future<ProductEditorResult?> openProductEditor(
     BuildContext context, {
@@ -34,6 +40,16 @@ class ManufacturerNavigator {
     return _userEditorLauncher.launch(
       context,
       UserEditorArgs(profile: profile),
+    );
+  }
+
+  Future<NetworkMemberDetailResult?> openMemberDetail(
+    BuildContext context, {
+    required NetworkMemberItem member,
+  }) {
+    return _memberDetailLauncher.launch(
+      context,
+      NetworkMemberDetailArgs(member: member),
     );
   }
 

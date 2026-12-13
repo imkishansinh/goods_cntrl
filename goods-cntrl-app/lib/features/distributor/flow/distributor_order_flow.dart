@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flow_builder/flow_builder.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../data/repositories/product_repository.dart';
@@ -91,17 +94,29 @@ class _SelectCarpenterAndMfgStep extends StatefulWidget {
 
 class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> {
   final _businessRepo = getIt<BusinessRepository>();
-  List<UserProfile> _carpenters = const [];
+  final _carpenterSearchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+
+  List<UserProfile> _carpenterSuggestions = const [];
   List<Business> _manufacturers = const [];
   UserProfile? _selectedCarpenter;
   Business? _selectedManufacturer;
   bool _loading = true;
+  bool _searchingCarpenters = false;
+  bool _hasAnyInvitedCarpenters = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _carpenterSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -111,7 +126,10 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
     });
     try {
       final results = await Future.wait([
-        _businessRepo.getInvitedCarpentersForDistributor(widget.distributorBusinessId),
+        _businessRepo.searchInvitedCarpentersForDistributor(
+          distributorBusinessId: widget.distributorBusinessId,
+          limit: 20,
+        ),
         _businessRepo.getManufacturerConnectionsForDistributor(
           widget.distributorBusinessId,
         ),
@@ -125,7 +143,8 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
 
       if (mounted) {
         setState(() {
-          _carpenters = carpenters;
+          _carpenterSuggestions = carpenters;
+          _hasAnyInvitedCarpenters = carpenters.isNotEmpty;
           _manufacturers = activeMfgs;
           if (activeMfgs.length == 1) _selectedManufacturer = activeMfgs.first;
         });
@@ -137,8 +156,49 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
     }
   }
 
+  void _onCarpenterSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _searchCarpenters(value);
+    });
+  }
+
+  Future<void> _searchCarpenters(String query) async {
+    setState(() => _searchingCarpenters = true);
+    try {
+      final results = await _businessRepo.searchInvitedCarpentersForDistributor(
+        distributorBusinessId: widget.distributorBusinessId,
+        searchQuery: query.trim().isEmpty ? null : query.trim(),
+        limit: 20,
+      );
+      if (mounted) {
+        setState(() => _carpenterSuggestions = results);
+      }
+    } catch (_) {
+      // Keep previous list on transient search error
+    } finally {
+      if (mounted) setState(() => _searchingCarpenters = false);
+    }
+  }
+
+  void _selectCarpenter(UserProfile carpenter) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selectedCarpenter = carpenter;
+    });
+  }
+
+  void _clearSelectedCarpenter() {
+    setState(() {
+      _selectedCarpenter = null;
+      _carpenterSearchCtrl.clear();
+    });
+    _searchCarpenters('');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Order on Behalf of Carpenter')),
       body: _loading
@@ -150,7 +210,7 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                   subtitle: _error,
                   action: OutlinedButton(onPressed: _load, child: const Text('Retry')),
                 )
-              : _carpenters.isEmpty
+              : !_hasAnyInvitedCarpenters
                   ? const EmptyStateView(
                       icon: Icons.person_add_alt_1_outlined,
                       title: 'No invited Carpenters yet',
@@ -160,21 +220,113 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                   : ListView(
                       padding: const EdgeInsets.all(20),
                       children: [
-                        DropdownButtonFormField<UserProfile>(
-                          initialValue: _selectedCarpenter,
-                          decoration: const InputDecoration(
-                            labelText: 'Select Carpenter *',
+                        if (_selectedCarpenter != null) ...[
+                          Text(
+                            'Selected Carpenter *',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                          items: _carpenters
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c,
-                                  child: Text('${c.displayName} (${c.mobile})'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => _selectedCarpenter = v),
-                        ),
+                          const SizedBox(height: 6),
+                          Card(
+                            color: theme.colorScheme.secondaryContainer
+                                .withValues(alpha: 0.45),
+                            child: ListTile(
+                              leading: UserAvatar(
+                                name: _selectedCarpenter!.fullName,
+                                photoUrl: _selectedCarpenter!.photoUrl,
+                              ),
+                              title: Text(
+                                _selectedCarpenter!.displayName,
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(_selectedCarpenter!.mobile),
+                              trailing: TextButton(
+                                onPressed: _clearSelectedCarpenter,
+                                child: const Text('Change'),
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          TextField(
+                            controller: _carpenterSearchCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Search Carpenter *',
+                              hintText: 'Type name or mobile number...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: _searchingCarpenters
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : _carpenterSearchCtrl.text.isNotEmpty
+                                      ? IconButton(
+                                          tooltip: 'Clear',
+                                          icon: const Icon(Icons.close),
+                                          onPressed: () {
+                                            _carpenterSearchCtrl.clear();
+                                            _searchCarpenters('');
+                                          },
+                                        )
+                                      : null,
+                            ),
+                            onChanged: (v) {
+                              setState(() {});
+                              _onCarpenterSearchChanged(v);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            constraints: const BoxConstraints(maxHeight: 240),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: _carpenterSuggestions.isEmpty
+                                ? Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      'No carpenters match "${_carpenterSearchCtrl.text.trim()}"',
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    shrinkWrap: true,
+                                    itemCount: _carpenterSuggestions.length,
+                                    separatorBuilder: (_, _) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (context, index) {
+                                      final c = _carpenterSuggestions[index];
+                                      return ListTile(
+                                        dense: true,
+                                        leading: UserAvatar(
+                                          name: c.fullName,
+                                          photoUrl: c.photoUrl,
+                                          radius: 18,
+                                        ),
+                                        title: Text(
+                                          c.displayName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        subtitle: Text(c.mobile),
+                                        onTap: () => _selectCarpenter(c),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         DropdownButtonFormField<Business>(
                           initialValue: _selectedManufacturer,

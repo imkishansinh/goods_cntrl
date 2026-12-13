@@ -18,11 +18,13 @@ import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/view/distributor_carpenters_tab.dart';
 import '../../features/distributor/view/distributor_orders_tab.dart';
 import '../../features/distributor/view/distributor_payments_tab.dart';
+import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
 import '../../features/manufacturer/view/manufacturer_network_tab.dart';
 import '../../features/manufacturer/view/manufacturer_orders_tab.dart';
 import '../../features/manufacturer/view/manufacturer_products_tab.dart';
+import '../../features/manufacturer/view/network_member_detail_page.dart';
 import '../../features/manufacturer/view/product_editor_page.dart';
 import '../../features/manufacturer/view/user_editor_page.dart';
 import '../../features/onboarding/flow/onboarding_flow.dart';
@@ -159,6 +161,12 @@ GoRouter createAppRouter(AuthBloc authBloc) {
         path: UserEditorLauncher.routePath,
         builder: (_, state) => UserEditorPage(
           args: state.extra as UserEditorArgs,
+        ),
+      ),
+      GoRoute(
+        path: NetworkMemberDetailLauncher.routePath,
+        builder: (_, state) => NetworkMemberDetailPage(
+          args: state.extra as NetworkMemberDetailArgs,
         ),
       ),
       GoRoute(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../app/di/injection.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../data/repositories/product_repository.dart';
@@ -184,9 +185,25 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            trailing: FilledButton.tonal(
-                              onPressed: () => _startOrder(product),
-                              child: const Text('Order'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (product.hasPdfUrl)
+                                  IconButton(
+                                    tooltip: 'Open PDF Reference',
+                                    icon: const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                    ),
+                                    onPressed: () => launchExternalUrl(
+                                      context,
+                                      product.pdfUrl!,
+                                    ),
+                                  ),
+                                FilledButton.tonal(
+                                  onPressed: () => _startOrder(product),
+                                  child: const Text('Order'),
+                                ),
+                              ],
                             ),
                           ),
                         ),

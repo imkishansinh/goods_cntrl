@@ -117,6 +117,7 @@ class SupabaseOrderService {
     String? guestName,
     String? guestMobile,
     String? guestAddress,
+    String? guestPincode,
     String? guestNotes,
   }) async {
     try {
@@ -131,6 +132,7 @@ class SupabaseOrderService {
           'p_guest_name': guestName,
           'p_guest_mobile': guestMobile,
           'p_guest_address': guestAddress,
+          'p_guest_pincode': guestPincode,
           'p_guest_notes': guestNotes,
         },
       );

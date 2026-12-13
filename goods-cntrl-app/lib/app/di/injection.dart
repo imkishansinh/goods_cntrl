@@ -16,6 +16,7 @@ import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
 import '../../features/carpenter/navigation/carpenter_navigator.dart';
 import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/navigation/distributor_navigator.dart';
+import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
 import '../../features/manufacturer/navigation/manufacturer_navigator.dart';
@@ -63,6 +64,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<OnboardingLauncher>(OnboardingLauncher.new);
   getIt.registerLazySingleton<ProductEditorLauncher>(ProductEditorLauncher.new);
   getIt.registerLazySingleton<UserEditorLauncher>(UserEditorLauncher.new);
+  getIt.registerLazySingleton<NetworkMemberDetailLauncher>(
+    NetworkMemberDetailLauncher.new,
+  );
   getIt.registerLazySingleton<DistributorOrderLauncher>(
     DistributorOrderLauncher.new,
   );
@@ -82,6 +86,7 @@ void setupDependencies() {
     () => ManufacturerNavigator(
       getIt<ProductEditorLauncher>(),
       getIt<UserEditorLauncher>(),
+      getIt<NetworkMemberDetailLauncher>(),
     ),
   );
   getIt.registerLazySingleton<DistributorNavigator>(

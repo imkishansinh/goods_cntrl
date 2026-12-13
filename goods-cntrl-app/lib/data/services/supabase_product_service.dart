@@ -43,6 +43,7 @@ class SupabaseProductService {
     String? description,
     String? sku,
     String? unit,
+    String? pdfUrl,
   }) async {
     try {
       return await _client
@@ -55,6 +56,9 @@ class SupabaseProductService {
                 : null,
             'sku': (sku != null && sku.trim().isNotEmpty) ? sku.trim() : null,
             'unit': (unit != null && unit.trim().isNotEmpty) ? unit.trim() : null,
+            'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
+                ? pdfUrl.trim()
+                : null,
           })
           .select('*, businesses(business_name)')
           .single();
@@ -69,6 +73,7 @@ class SupabaseProductService {
     String? description,
     String? sku,
     String? unit,
+    String? pdfUrl,
     required bool isActive,
   }) async {
     try {
@@ -81,6 +86,9 @@ class SupabaseProductService {
                 : null,
             'sku': (sku != null && sku.trim().isNotEmpty) ? sku.trim() : null,
             'unit': (unit != null && unit.trim().isNotEmpty) ? unit.trim() : null,
+            'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
+                ? pdfUrl.trim()
+                : null,
             'is_active': isActive,
           })
           .eq('id', productId)

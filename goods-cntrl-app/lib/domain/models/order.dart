@@ -8,6 +8,7 @@ class GuestModel extends Equatable {
     required this.name,
     this.mobile,
     this.address,
+    this.pincode,
     this.notes,
   });
 
@@ -15,7 +16,17 @@ class GuestModel extends Equatable {
   final String name;
   final String? mobile;
   final String? address;
+  final String? pincode;
   final String? notes;
+
+  String? get formattedAddress {
+    final addr = address?.trim() ?? '';
+    final pin = pincode?.trim() ?? '';
+    if (addr.isEmpty && pin.isEmpty) return null;
+    if (addr.isEmpty) return pin;
+    if (pin.isEmpty) return addr;
+    return '$addr - $pin';
+  }
 
   factory GuestModel.fromJson(Map<String, dynamic> json) {
     return GuestModel(
@@ -23,12 +34,13 @@ class GuestModel extends Equatable {
       name: json['name'] as String? ?? '',
       mobile: json['mobile'] as String?,
       address: json['address'] as String?,
+      pincode: json['pincode'] as String?,
       notes: json['notes'] as String?,
     );
   }
 
   @override
-  List<Object?> get props => [id, name, mobile, address, notes];
+  List<Object?> get props => [id, name, mobile, address, pincode, notes];
 }
 
 class OrderItemModel extends Equatable {

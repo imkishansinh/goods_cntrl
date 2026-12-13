@@ -47,6 +47,7 @@ class ProductRepository {
     String? description,
     String? sku,
     String? unit,
+    String? pdfUrl,
   }) async {
     final json = await _service.createProduct(
       manufacturerBusinessId: manufacturerBusinessId,
@@ -54,6 +55,7 @@ class ProductRepository {
       description: description,
       sku: sku,
       unit: unit,
+      pdfUrl: pdfUrl,
     );
     return Product.fromJson(json);
   }
@@ -64,6 +66,7 @@ class ProductRepository {
     String? description,
     String? sku,
     String? unit,
+    String? pdfUrl,
     required bool isActive,
   }) async {
     final json = await _service.updateProduct(
@@ -72,6 +75,7 @@ class ProductRepository {
       description: description,
       sku: sku,
       unit: unit,
+      pdfUrl: pdfUrl,
       isActive: isActive,
     );
     return Product.fromJson(json);

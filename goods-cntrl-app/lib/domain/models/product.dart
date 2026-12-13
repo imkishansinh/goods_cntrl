@@ -8,6 +8,7 @@ class Product extends Equatable {
     this.description,
     this.sku,
     this.unit,
+    this.pdfUrl,
     this.isActive = true,
     this.manufacturerName,
     this.createdAt,
@@ -19,9 +20,12 @@ class Product extends Equatable {
   final String? description;
   final String? sku;
   final String? unit;
+  final String? pdfUrl;
   final bool isActive;
   final String? manufacturerName;
   final DateTime? createdAt;
+
+  bool get hasPdfUrl => pdfUrl != null && pdfUrl!.trim().isNotEmpty;
 
   factory Product.fromJson(Map<String, dynamic> json) {
     final businessMap = json['businesses'] as Map<String, dynamic>?;
@@ -32,6 +36,7 @@ class Product extends Equatable {
       description: json['description'] as String?,
       sku: json['sku'] as String?,
       unit: json['unit'] as String?,
+      pdfUrl: json['pdf_url'] as String?,
       isActive: json['is_active'] as bool? ?? true,
       manufacturerName: businessMap?['business_name'] as String?,
       createdAt: json['created_at'] != null
@@ -48,6 +53,7 @@ class Product extends Equatable {
         description,
         sku,
         unit,
+        pdfUrl,
         isActive,
         manufacturerName,
         createdAt,

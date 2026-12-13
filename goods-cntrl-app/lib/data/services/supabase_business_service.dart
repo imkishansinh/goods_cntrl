@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/failures.dart';
@@ -92,23 +94,69 @@ class SupabaseBusinessService {
     }
   }
 
+  /// For Manufacturer (or self): upload a member's profile photo to storage.
+  Future<String> uploadMemberProfilePhoto({
+    required String userId,
+    required Uint8List bytes,
+    required String fileExtension,
+  }) async {
+    final ext = (fileExtension == 'png' || fileExtension == 'webp')
+        ? fileExtension
+        : 'jpg';
+    final mime = switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+    final path = '$userId/avatar.$ext';
+    try {
+      await _client.storage.from('profile-photos').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: mime,
+              upsert: true,
+              cacheControl: '3600',
+            ),
+          );
+      final publicUrl =
+          _client.storage.from('profile-photos').getPublicUrl(path);
+      final version = DateTime.now().millisecondsSinceEpoch;
+      return '$publicUrl?v=$version';
+    } on StorageException catch (e) {
+      throw AppFailure(e.message);
+    } catch (e) {
+      throw AppFailure('Failed to upload profile photo: $e');
+    }
+  }
+
   /// For Manufacturer (or self): update profile details.
   Future<void> updateUserProfile({
     required String userId,
     required String firstName,
     required String lastName,
     required String mobile,
+    required String address,
+    required String pincode,
     String? nickName,
-    String? address,
+    String? photoUrl,
+    bool updatePhoto = false,
   }) async {
     try {
-      await _client.from('profiles').update({
+      final payload = <String, dynamic>{
         'first_name': firstName.trim(),
         'last_name': lastName.trim(),
-        'nick_name': (nickName != null && nickName.trim().isNotEmpty) ? nickName.trim() : null,
+        'nick_name': (nickName != null && nickName.trim().isNotEmpty)
+            ? nickName.trim()
+            : null,
         'mobile': mobile.trim(),
-        'address': (address != null && address.trim().isNotEmpty) ? address.trim() : null,
-      }).eq('id', userId);
+        'address': address.trim(),
+        'pincode': pincode.trim(),
+      };
+      if (updatePhoto) {
+        payload['photo_url'] = photoUrl;
+      }
+      await _client.from('profiles').update(payload).eq('id', userId);
     } on PostgrestException catch (e) {
       throw AppFailure(e.message, code: e.code);
     }
@@ -143,6 +191,27 @@ class SupabaseBusinessService {
       return List<Map<String, dynamic>>.from(res)
           .map((row) => row['carpenter'] as Map<String, dynamic>)
           .toList();
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
+  /// For Distributor: server-side search of invited Carpenters (scalable for 100s+ carpenters).
+  Future<List<Map<String, dynamic>>> searchInvitedCarpentersForDistributor({
+    required String distributorBusinessId,
+    String? searchQuery,
+    int limit = 20,
+  }) async {
+    try {
+      final res = await _client.rpc(
+        'search_distributor_carpenters',
+        params: {
+          'p_distributor_business_id': distributorBusinessId,
+          'p_search': searchQuery,
+          'p_limit': limit,
+        },
+      );
+      return List<Map<String, dynamic>>.from(res as List);
     } on PostgrestException catch (e) {
       throw AppFailure(e.message, code: e.code);
     }

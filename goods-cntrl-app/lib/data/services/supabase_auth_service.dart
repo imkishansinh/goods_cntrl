@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/failures.dart';
@@ -73,15 +75,71 @@ class SupabaseAuthService {
     }
   }
 
+  Future<String> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String fileExtension,
+  }) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AppFailure('Not authenticated');
+    }
+    final ext = (fileExtension == 'png' || fileExtension == 'webp')
+        ? fileExtension
+        : 'jpg';
+    final mime = switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+    final path = '$userId/avatar.$ext';
+    try {
+      await _client.storage.from('profile-photos').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: mime,
+              upsert: true,
+              cacheControl: '3600',
+            ),
+          );
+      final publicUrl =
+          _client.storage.from('profile-photos').getPublicUrl(path);
+      final version = DateTime.now().millisecondsSinceEpoch;
+      return '$publicUrl?v=$version';
+    } on StorageException catch (e) {
+      throw AppFailure(e.message);
+    } catch (e) {
+      throw AppFailure('Failed to upload profile photo: $e');
+    }
+  }
+
+  Future<void> updateMyProfilePhoto(String? photoUrl) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AppFailure('Not authenticated');
+    }
+    try {
+      await _client
+          .from('profiles')
+          .update({'photo_url': photoUrl})
+          .eq('id', userId);
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
   Future<String> completeManufacturerOnboarding({
     required String firstName,
     required String lastName,
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     required String businessName,
     required String businessAddress,
+    required String businessPincode,
     String? nickName,
+    String? photoUrl,
   }) async {
     try {
       final res = await _client.rpc(
@@ -92,9 +150,12 @@ class SupabaseAuthService {
           'p_gender': gender.dbValue,
           'p_mobile': mobile,
           'p_address': address,
+          'p_pincode': pincode,
           'p_business_name': businessName,
           'p_business_address': businessAddress,
+          'p_business_pincode': businessPincode,
           'p_nick_name': nickName,
+          'p_photo_url': photoUrl,
         },
       );
       return res as String;
@@ -110,9 +171,12 @@ class SupabaseAuthService {
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     required String businessName,
     required String businessAddress,
+    required String businessPincode,
     String? nickName,
+    String? photoUrl,
   }) async {
     try {
       final res = await _client.rpc(
@@ -124,9 +188,12 @@ class SupabaseAuthService {
           'p_gender': gender.dbValue,
           'p_mobile': mobile,
           'p_address': address,
+          'p_pincode': pincode,
           'p_business_name': businessName,
           'p_business_address': businessAddress,
+          'p_business_pincode': businessPincode,
           'p_nick_name': nickName,
+          'p_photo_url': photoUrl,
         },
       );
       return res as String;
@@ -142,7 +209,9 @@ class SupabaseAuthService {
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     String? nickName,
+    String? photoUrl,
   }) async {
     try {
       final res = await _client.rpc(
@@ -154,7 +223,9 @@ class SupabaseAuthService {
           'p_gender': gender.dbValue,
           'p_mobile': mobile,
           'p_address': address,
+          'p_pincode': pincode,
           'p_nick_name': nickName,
+          'p_photo_url': photoUrl,
         },
       );
       return res as String;

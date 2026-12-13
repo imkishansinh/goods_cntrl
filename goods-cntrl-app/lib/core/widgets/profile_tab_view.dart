@@ -1,13 +1,17 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../app/di/injection.dart';
 import '../../core/errors/failures.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/business_repository.dart';
 import '../../domain/enums/app_enums.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import 'business_qr_dialog.dart';
 import 'qr_scanner_page.dart';
+import 'user_avatar.dart';
 
 class ProfileTabView extends StatefulWidget {
   const ProfileTabView({super.key});
@@ -17,8 +21,50 @@ class ProfileTabView extends StatefulWidget {
 }
 
 class _ProfileTabViewState extends State<ProfileTabView> {
+  final _authRepo = getIt<AuthRepository>();
   final _businessRepo = getIt<BusinessRepository>();
   final _qrLauncher = getIt<QrScannerLauncher>();
+  bool _uploadingPhoto = false;
+
+  Future<void> _uploadPhoto(Uint8List bytes, String ext) async {
+    setState(() => _uploadingPhoto = true);
+    try {
+      final url = await _authRepo.uploadProfilePhoto(
+        bytes: bytes,
+        fileExtension: ext,
+      );
+      await _authRepo.updateMyProfilePhoto(url);
+      if (!mounted) return;
+      context.read<AuthBloc>().add(const AppAuthCheckRequested());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo updated')),
+      );
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    setState(() => _uploadingPhoto = true);
+    try {
+      await _authRepo.updateMyProfilePhoto(null);
+      if (!mounted) return;
+      context.read<AuthBloc>().add(const AppAuthCheckRequested());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo removed')),
+      );
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
 
   Future<void> _connectAnotherBusiness() async {
     final codeCtrl = TextEditingController();
@@ -98,18 +144,13 @@ class _ProfileTabViewState extends State<ProfileTabView> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    child: Text(
-                      profile.firstName.isNotEmpty
-                          ? profile.firstName[0].toUpperCase()
-                          : '?',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: theme.colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                  ProfilePhotoPicker(
+                    name: profile.fullName,
+                    photoUrl: profile.photoUrl,
+                    radius: 30,
+                    isUploading: _uploadingPhoto,
+                    onPhotoPicked: _uploadPhoto,
+                    onPhotoRemoved: _removePhoto,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -138,6 +179,15 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
+                        if (profile.formattedAddress != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            profile.formattedAddress!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

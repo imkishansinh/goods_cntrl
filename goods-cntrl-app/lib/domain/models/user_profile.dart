@@ -14,6 +14,7 @@ class UserProfile extends Equatable {
     this.nickName,
     this.email,
     this.address,
+    this.pincode,
     this.isMobileVerify = false,
     this.isEmailVerify = false,
     this.photoUrl,
@@ -28,6 +29,7 @@ class UserProfile extends Equatable {
   final String mobile;
   final String? email;
   final String? address;
+  final String? pincode;
   final bool isMobileVerify;
   final bool isEmailVerify;
   final UserType userType;
@@ -40,6 +42,15 @@ class UserProfile extends Equatable {
   String get displayName =>
       (nickName != null && nickName!.trim().isNotEmpty) ? '$fullName ($nickName)' : fullName;
 
+  String? get formattedAddress {
+    final addr = address?.trim() ?? '';
+    final pin = pincode?.trim() ?? '';
+    if (addr.isEmpty && pin.isEmpty) return null;
+    if (addr.isEmpty) return pin;
+    if (pin.isEmpty) return addr;
+    return '$addr - $pin';
+  }
+
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id'] as String,
@@ -50,6 +61,7 @@ class UserProfile extends Equatable {
       mobile: json['mobile'] as String? ?? '',
       email: json['email'] as String?,
       address: json['address'] as String?,
+      pincode: json['pincode'] as String?,
       isMobileVerify: json['is_mobile_verify'] as bool? ?? false,
       isEmailVerify: json['is_email_verify'] as bool? ?? false,
       userType: UserType.fromDb(json['user_type'] as String? ?? 'CARPENTER'),
@@ -69,6 +81,7 @@ class UserProfile extends Equatable {
     String? mobile,
     String? email,
     String? address,
+    String? pincode,
     UserStatus? userStatus,
     String? photoUrl,
   }) {
@@ -81,6 +94,7 @@ class UserProfile extends Equatable {
       mobile: mobile ?? this.mobile,
       email: email ?? this.email,
       address: address ?? this.address,
+      pincode: pincode ?? this.pincode,
       isMobileVerify: isMobileVerify,
       isEmailVerify: isEmailVerify,
       userType: userType,
@@ -100,6 +114,7 @@ class UserProfile extends Equatable {
         mobile,
         email,
         address,
+        pincode,
         isMobileVerify,
         isEmailVerify,
         userType,

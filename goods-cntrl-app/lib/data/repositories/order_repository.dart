@@ -81,6 +81,7 @@ class OrderRepository {
     String? guestName,
     String? guestMobile,
     String? guestAddress,
+    String? guestPincode,
     String? guestNotes,
   }) async {
     final id = await _service.createOrderWithItems(
@@ -92,6 +93,7 @@ class OrderRepository {
       guestName: guestName,
       guestMobile: guestMobile,
       guestAddress: guestAddress,
+      guestPincode: guestPincode,
       guestNotes: guestNotes,
     );
     ordersRevision.value++;

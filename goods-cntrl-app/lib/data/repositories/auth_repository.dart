@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../domain/enums/app_enums.dart';
@@ -38,15 +40,27 @@ class AuthRepository {
     return rows.map(UserBusiness.fromJson).toList();
   }
 
+  Future<String> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String fileExtension,
+  }) =>
+      _service.uploadProfilePhoto(bytes: bytes, fileExtension: fileExtension);
+
+  Future<void> updateMyProfilePhoto(String? photoUrl) =>
+      _service.updateMyProfilePhoto(photoUrl);
+
   Future<String> completeManufacturerOnboarding({
     required String firstName,
     required String lastName,
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     required String businessName,
     required String businessAddress,
+    required String businessPincode,
     String? nickName,
+    String? photoUrl,
   }) =>
       _service.completeManufacturerOnboarding(
         firstName: firstName,
@@ -54,9 +68,12 @@ class AuthRepository {
         gender: gender,
         mobile: mobile,
         address: address,
+        pincode: pincode,
         businessName: businessName,
         businessAddress: businessAddress,
+        businessPincode: businessPincode,
         nickName: nickName,
+        photoUrl: photoUrl,
       );
 
   Future<String> completeDistributorOnboarding({
@@ -66,9 +83,12 @@ class AuthRepository {
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     required String businessName,
     required String businessAddress,
+    required String businessPincode,
     String? nickName,
+    String? photoUrl,
   }) =>
       _service.completeDistributorOnboarding(
         inviteCode: inviteCode,
@@ -77,9 +97,12 @@ class AuthRepository {
         gender: gender,
         mobile: mobile,
         address: address,
+        pincode: pincode,
         businessName: businessName,
         businessAddress: businessAddress,
+        businessPincode: businessPincode,
         nickName: nickName,
+        photoUrl: photoUrl,
       );
 
   Future<String> completeCarpenterOnboarding({
@@ -89,7 +112,9 @@ class AuthRepository {
     required GenderType gender,
     required String mobile,
     required String address,
+    required String pincode,
     String? nickName,
+    String? photoUrl,
   }) =>
       _service.completeCarpenterOnboarding(
         inviteCode: inviteCode,
@@ -98,6 +123,8 @@ class AuthRepository {
         gender: gender,
         mobile: mobile,
         address: address,
+        pincode: pincode,
         nickName: nickName,
+        photoUrl: photoUrl,
       );
 }

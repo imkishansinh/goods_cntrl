@@ -4,14 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../app/di/injection.dart';
-import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
-import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
-import '../../../domain/models/user_profile.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../navigation/manufacturer_navigator.dart';
 
@@ -113,34 +112,9 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
     }
   }
 
-  Future<void> _updateConnection(
-    ManufacturerDistributorConnection conn,
-    AccessStatus newStatus,
-  ) async {
-    final myUserId = context.read<AuthBloc>().state.profile?.id;
-    if (myUserId == null) return;
-    try {
-      await _businessRepo.updateDistributorConnectionStatus(
-        connectionId: conn.id,
-        status: newStatus,
-        approvedByUserId: myUserId,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Distributor status updated to ${newStatus.label}')),
-        );
-        _load(reset: true);
-      }
-    } on AppFailure catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    }
-  }
-
-  Future<void> _editUser(UserProfile user) async {
-    final res = await _navigator.openUserEditor(context, profile: user);
-    if (res?.updated == true && mounted) {
+  Future<void> _openMemberDetail(NetworkMemberItem item) async {
+    final res = await _navigator.openMemberDetail(context, member: item);
+    if (res?.changed == true && mounted) {
       _load(reset: true);
     }
   }
@@ -304,19 +278,11 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
                         ),
                         itemBuilder: (context, item, _) => _NetworkMemberCard(
                           item: item,
-                          onEdit: () => _editUser(item.profile),
-                          onApprove: item.connection != null
-                              ? () => _updateConnection(
-                                    item.connection!,
-                                    AccessStatus.active,
-                                  )
-                              : null,
-                          onBlock: item.connection != null
-                              ? () => _updateConnection(
-                                    item.connection!,
-                                    AccessStatus.blocked,
-                                  )
-                              : null,
+                          onTap: () => _openMemberDetail(item),
+                          onCall: () => launchPhoneCall(
+                            context,
+                            item.profile.mobile,
+                          ),
                         ),
                       ),
           ),
@@ -329,123 +295,82 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
 class _NetworkMemberCard extends StatelessWidget {
   const _NetworkMemberCard({
     required this.item,
-    required this.onEdit,
-    this.onApprove,
-    this.onBlock,
+    required this.onTap,
+    required this.onCall,
   });
 
   final NetworkMemberItem item;
-  final VoidCallback onEdit;
-  final VoidCallback? onApprove;
-  final VoidCallback? onBlock;
+  final VoidCallback onTap;
+  final VoidCallback onCall;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final user = item.profile;
-    final business = item.business;
-    final conn = item.connection;
-
-    final title = (item.isDistributor && business != null)
-        ? business.businessName
-        : user.displayName;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  backgroundColor: item.isDistributor
-                      ? theme.colorScheme.primaryContainer
-                      : theme.colorScheme.secondaryContainer,
-                  child: Icon(
-                    item.isDistributor
-                        ? Icons.storefront_outlined
-                        : Icons.handyman_outlined,
-                    size: 20,
-                    color: item.isDistributor
-                        ? theme.colorScheme.onPrimaryContainer
-                        : theme.colorScheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      if (item.isDistributor && business != null)
-                        Text(
-                          '${user.displayName} • ${user.mobile}',
-                          style: theme.textTheme.bodyMedium,
-                        )
-                      else
-                        Text(
-                          user.mobile,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      if (user.address != null && user.address!.isNotEmpty)
-                        Text(
-                          user.address!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Edit User',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: onEdit,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                StatusBadge(
-                  label: user.userType.label,
-                  color: item.isDistributor ? Colors.teal : Colors.indigo,
-                ),
-                if (conn != null) StatusBadge.access(conn.status),
-              ],
-            ),
-            if (item.isPendingApproval && onApprove != null && onBlock != null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onBlock,
-                      child: const Text('Block'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: onApprove,
-                      child: const Text('Approve'),
-                    ),
-                  ),
-                ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              UserAvatar(
+                name: user.fullName,
+                photoUrl: user.photoUrl,
+                radius: 22,
+                backgroundColor: item.isDistributor
+                    ? theme.colorScheme.primaryContainer
+                    : theme.colorScheme.secondaryContainer,
+                foregroundColor: item.isDistributor
+                    ? theme.colorScheme.onPrimaryContainer
+                    : theme.colorScheme.onSecondaryContainer,
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.fullName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      user.mobile,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        StatusBadge(
+                          label: user.userType.label,
+                          color:
+                              item.isDistributor ? Colors.teal : Colors.indigo,
+                        ),
+                        if (item.isPendingApproval)
+                          StatusBadge.access(item.connection!.status),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (user.mobile.isNotEmpty)
+                IconButton.filledTonal(
+                  tooltip: 'Call ${user.fullName}',
+                  icon: const Icon(Icons.call_outlined),
+                  onPressed: onCall,
+                ),
             ],
-          ],
+          ),
         ),
       ),
     );

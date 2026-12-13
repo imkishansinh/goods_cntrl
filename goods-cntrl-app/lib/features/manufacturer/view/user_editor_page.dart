@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../launcher/user_editor_launcher.dart';
 
@@ -22,6 +25,11 @@ class _UserEditorPageState extends State<UserEditorPage> {
   late final TextEditingController _nickCtrl;
   late final TextEditingController _mobileCtrl;
   late final TextEditingController _addressCtrl;
+  late final TextEditingController _pincodeCtrl;
+  String? _existingPhotoUrl;
+  Uint8List? _newPhotoBytes;
+  String? _newPhotoExt;
+  bool _photoRemoved = false;
   bool _saving = false;
 
   final _businessRepo = getIt<BusinessRepository>();
@@ -35,6 +43,8 @@ class _UserEditorPageState extends State<UserEditorPage> {
     _nickCtrl = TextEditingController(text: p.nickName ?? '');
     _mobileCtrl = TextEditingController(text: p.mobile);
     _addressCtrl = TextEditingController(text: p.address ?? '');
+    _pincodeCtrl = TextEditingController(text: p.pincode ?? '');
+    _existingPhotoUrl = p.photoUrl;
   }
 
   @override
@@ -44,6 +54,7 @@ class _UserEditorPageState extends State<UserEditorPage> {
     _nickCtrl.dispose();
     _mobileCtrl.dispose();
     _addressCtrl.dispose();
+    _pincodeCtrl.dispose();
     super.dispose();
   }
 
@@ -51,6 +62,21 @@ class _UserEditorPageState extends State<UserEditorPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
+      String? updatedPhotoUrl = _existingPhotoUrl;
+      var updatePhoto = false;
+
+      if (_newPhotoBytes != null && _newPhotoExt != null) {
+        updatedPhotoUrl = await _businessRepo.uploadMemberProfilePhoto(
+          userId: widget.args.profile.id,
+          bytes: _newPhotoBytes!,
+          fileExtension: _newPhotoExt!,
+        );
+        updatePhoto = true;
+      } else if (_photoRemoved) {
+        updatedPhotoUrl = null;
+        updatePhoto = true;
+      }
+
       await _businessRepo.updateUserProfile(
         userId: widget.args.profile.id,
         firstName: _firstCtrl.text,
@@ -58,6 +84,9 @@ class _UserEditorPageState extends State<UserEditorPage> {
         nickName: _nickCtrl.text,
         mobile: _mobileCtrl.text,
         address: _addressCtrl.text,
+        pincode: _pincodeCtrl.text,
+        photoUrl: updatedPhotoUrl,
+        updatePhoto: updatePhoto,
       );
       if (mounted) {
         context.pop(const UserEditorResult(updated: true));
@@ -80,6 +109,41 @@ class _UserEditorPageState extends State<UserEditorPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            Center(
+              child: Column(
+                children: [
+                  ProfilePhotoPicker(
+                    name: '${_firstCtrl.text} ${_lastCtrl.text}'.trim(),
+                    photoUrl: _photoRemoved ? null : _existingPhotoUrl,
+                    localImageBytes: _newPhotoBytes,
+                    radius: 42,
+                    isUploading: _saving,
+                    onPhotoPicked: (bytes, ext) async {
+                      setState(() {
+                        _newPhotoBytes = bytes;
+                        _newPhotoExt = ext;
+                        _photoRemoved = false;
+                      });
+                    },
+                    onPhotoRemoved: () async {
+                      setState(() {
+                        _newPhotoBytes = null;
+                        _newPhotoExt = null;
+                        _photoRemoved = true;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Profile Photo (Optional)',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _firstCtrl,
               decoration: const InputDecoration(labelText: 'First Name *'),
@@ -108,7 +172,27 @@ class _UserEditorPageState extends State<UserEditorPage> {
             TextFormField(
               controller: _addressCtrl,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Address'),
+              decoration: const InputDecoration(
+                labelText: 'Address *',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Address is required' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pincodeCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Pincode *',
+                hintText: '6-digit pincode',
+                prefixIcon: Icon(Icons.pin_drop_outlined),
+              ),
+              validator: (v) => validatePincode(v, required: true),
             ),
             const SizedBox(height: 24),
             FilledButton(

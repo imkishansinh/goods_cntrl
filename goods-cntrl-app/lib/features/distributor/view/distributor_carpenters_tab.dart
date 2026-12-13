@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../domain/models/business.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -133,12 +134,9 @@ class _DistributorCarpentersTabState extends State<DistributorCarpentersTab> {
                   ),
                   itemBuilder: (context, c, _) => Card(
                     child: ListTile(
-                      leading: CircleAvatar(
-                        child: Text(
-                          c.firstName.isNotEmpty
-                              ? c.firstName[0].toUpperCase()
-                              : '?',
-                        ),
+                      leading: UserAvatar(
+                        name: c.fullName,
+                        photoUrl: c.photoUrl,
                       ),
                       title: Text(
                         c.fullName,

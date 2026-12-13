@@ -27,7 +27,15 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>GoodsCntrl uses the camera to scan Business Invite QR codes.</string>
+	<string>GoodsCntrl uses the camera to scan Business Invite QR codes and take optional profile photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>GoodsCntrl uses your photo library to choose an optional profile photo.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>https</string>
+		<string>http</string>
+	</array>
 	<key>FlutterDeepLinkingEnabled</key>
 	<true/>
 	<key>CFBundleURLTypes</key>

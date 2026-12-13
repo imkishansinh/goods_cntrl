@@ -1,10 +1,12 @@
 import 'package:equatable/equatable.dart';
 import 'package:flow_builder/flow_builder.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -23,6 +25,7 @@ class _CarpenterOrderState extends Equatable {
     this.guestName,
     this.guestMobile,
     this.guestAddress,
+    this.guestPincode,
     this.guestNotes,
     this.guestStepDone = false,
     this.createdOrderId,
@@ -35,6 +38,7 @@ class _CarpenterOrderState extends Equatable {
   final String? guestName;
   final String? guestMobile;
   final String? guestAddress;
+  final String? guestPincode;
   final String? guestNotes;
   final bool guestStepDone;
   final String? createdOrderId;
@@ -47,6 +51,7 @@ class _CarpenterOrderState extends Equatable {
     String? guestName,
     String? guestMobile,
     String? guestAddress,
+    String? guestPincode,
     String? guestNotes,
     bool? guestStepDone,
     String? createdOrderId,
@@ -60,6 +65,7 @@ class _CarpenterOrderState extends Equatable {
       guestName: guestName ?? this.guestName,
       guestMobile: guestMobile ?? this.guestMobile,
       guestAddress: guestAddress ?? this.guestAddress,
+      guestPincode: guestPincode ?? this.guestPincode,
       guestNotes: guestNotes ?? this.guestNotes,
       guestStepDone: guestStepDone ?? this.guestStepDone,
       createdOrderId: createdOrderId ?? this.createdOrderId,
@@ -75,6 +81,7 @@ class _CarpenterOrderState extends Equatable {
         guestName,
         guestMobile,
         guestAddress,
+        guestPincode,
         guestNotes,
         guestStepDone,
         createdOrderId,
@@ -362,9 +369,11 @@ class _GuestReferenceStep extends StatefulWidget {
 }
 
 class _GuestReferenceStepState extends State<_GuestReferenceStep> {
+  final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _mobileCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _pincodeCtrl = TextEditingController();
   final _orderNotesCtrl = TextEditingController();
 
   @override
@@ -372,16 +381,19 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
     _nameCtrl.dispose();
     _mobileCtrl.dispose();
     _addressCtrl.dispose();
+    _pincodeCtrl.dispose();
     _orderNotesCtrl.dispose();
     super.dispose();
   }
 
   void _continue() {
+    if (!_formKey.currentState!.validate()) return;
     context.flow<_CarpenterOrderState>().update(
           (s) => s.copyWith(
             guestName: _nameCtrl.text.trim(),
             guestMobile: _mobileCtrl.text.trim(),
             guestAddress: _addressCtrl.text.trim(),
+            guestPincode: _pincodeCtrl.text.trim(),
             notes: _orderNotesCtrl.text.trim(),
             guestStepDone: true,
           ),
@@ -392,46 +404,68 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Step 2: Guest & Notes (Optional)')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: _nameCtrl,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Guest / Customer Name (Optional)',
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            TextFormField(
+              controller: _nameCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Guest / Customer Name (Optional)',
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _mobileCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Guest Mobile (Optional)',
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _mobileCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Guest Mobile (Optional)',
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _addressCtrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Guest Site Address (Optional)',
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _addressCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Guest Site Address (Optional)',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _orderNotesCtrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Order Notes for Distributor (Optional)',
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pincodeCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Guest Pincode (Required if address given)',
+                hintText: '6-digit pincode',
+                prefixIcon: Icon(Icons.pin_drop_outlined),
+              ),
+              validator: (v) => validatePincode(
+                v,
+                required: _addressCtrl.text.trim().isNotEmpty,
+              ),
             ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _continue,
-            child: const Text('Next: Review Order'),
-          ),
-        ],
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _orderNotesCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Order Notes for Distributor (Optional)',
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _continue,
+              child: const Text('Next: Review Order'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -467,6 +501,7 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
         guestName: s.guestName,
         guestMobile: s.guestMobile,
         guestAddress: s.guestAddress,
+        guestPincode: s.guestPincode,
       );
       if (mounted) {
         context.flow<_CarpenterOrderState>().complete(
@@ -539,7 +574,7 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
                     if (s.guestMobile != null && s.guestMobile!.isNotEmpty)
                       s.guestMobile!,
                     if (s.guestAddress != null && s.guestAddress!.isNotEmpty)
-                      s.guestAddress!,
+                      '${s.guestAddress!}${(s.guestPincode != null && s.guestPincode!.isNotEmpty) ? ' - ${s.guestPincode!}' : ''}',
                   ].join(' • '),
                 ),
               ),

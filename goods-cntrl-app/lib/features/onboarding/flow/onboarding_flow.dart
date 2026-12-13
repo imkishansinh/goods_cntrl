@@ -1,11 +1,14 @@
 import 'package:equatable/equatable.dart';
 import 'package:flow_builder/flow_builder.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../domain/enums/app_enums.dart';
@@ -27,8 +30,12 @@ class _OnboardingFlowState extends Equatable {
     this.gender = GenderType.male,
     this.mobile,
     this.address,
+    this.pincode,
+    this.photoBytes,
+    this.photoExt,
     this.businessName,
     this.businessAddress,
+    this.businessPincode,
   });
 
   final _OnboardingRoleChoice? role;
@@ -40,11 +47,19 @@ class _OnboardingFlowState extends Equatable {
   final GenderType gender;
   final String? mobile;
   final String? address;
+  final String? pincode;
+  final Uint8List? photoBytes;
+  final String? photoExt;
   final String? businessName;
   final String? businessAddress;
+  final String? businessPincode;
 
   bool get hasPersonalDetails =>
-      firstName != null && lastName != null && mobile != null;
+      firstName != null &&
+      lastName != null &&
+      mobile != null &&
+      address != null &&
+      pincode != null;
 
   _OnboardingFlowState copyWith({
     _OnboardingRoleChoice? role,
@@ -56,8 +71,13 @@ class _OnboardingFlowState extends Equatable {
     GenderType? gender,
     String? mobile,
     String? address,
+    String? pincode,
+    Uint8List? photoBytes,
+    String? photoExt,
+    bool clearPhoto = false,
     String? businessName,
     String? businessAddress,
+    String? businessPincode,
   }) {
     return _OnboardingFlowState(
       role: role ?? this.role,
@@ -69,8 +89,12 @@ class _OnboardingFlowState extends Equatable {
       gender: gender ?? this.gender,
       mobile: mobile ?? this.mobile,
       address: address ?? this.address,
+      pincode: pincode ?? this.pincode,
+      photoBytes: clearPhoto ? null : (photoBytes ?? this.photoBytes),
+      photoExt: clearPhoto ? null : (photoExt ?? this.photoExt),
       businessName: businessName ?? this.businessName,
       businessAddress: businessAddress ?? this.businessAddress,
+      businessPincode: businessPincode ?? this.businessPincode,
     );
   }
 
@@ -85,8 +109,12 @@ class _OnboardingFlowState extends Equatable {
         gender,
         mobile,
         address,
+        pincode,
+        photoBytes,
+        photoExt,
         businessName,
         businessAddress,
+        businessPincode,
       ];
 }
 
@@ -362,7 +390,10 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
   final _nickCtrl = TextEditingController();
   final _mobileCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _pincodeCtrl = TextEditingController();
   GenderType _gender = GenderType.male;
+  Uint8List? _photoBytes;
+  String? _photoExt;
   bool _submitting = false;
 
   final _authRepo = getIt<AuthRepository>();
@@ -374,6 +405,7 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
     _nickCtrl.dispose();
     _mobileCtrl.dispose();
     _addressCtrl.dispose();
+    _pincodeCtrl.dispose();
     super.dispose();
   }
 
@@ -384,6 +416,13 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
     if (widget.flowState.role == _OnboardingRoleChoice.carpenter) {
       setState(() => _submitting = true);
       try {
+        String? photoUrl;
+        if (_photoBytes != null && _photoExt != null) {
+          photoUrl = await _authRepo.uploadProfilePhoto(
+            bytes: _photoBytes!,
+            fileExtension: _photoExt!,
+          );
+        }
         await _authRepo.completeCarpenterOnboarding(
           inviteCode: widget.flowState.inviteCode!,
           firstName: _firstCtrl.text,
@@ -392,6 +431,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
           gender: _gender,
           mobile: _mobileCtrl.text,
           address: _addressCtrl.text,
+          pincode: _pincodeCtrl.text,
+          photoUrl: photoUrl,
         );
         if (mounted) {
           context.flow<_OnboardingFlowState>().complete(
@@ -402,6 +443,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                   gender: _gender,
                   mobile: _mobileCtrl.text,
                   address: _addressCtrl.text,
+                  pincode: _pincodeCtrl.text,
+                  photoBytes: _photoBytes,
+                  photoExt: _photoExt,
                 ),
               );
         }
@@ -423,6 +467,10 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             gender: _gender,
             mobile: _mobileCtrl.text,
             address: _addressCtrl.text,
+            pincode: _pincodeCtrl.text,
+            photoBytes: _photoBytes,
+            photoExt: _photoExt,
+            clearPhoto: _photoBytes == null,
           ),
         );
   }
@@ -457,6 +505,37 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
               ),
               const SizedBox(height: 16),
             ],
+            Center(
+              child: Column(
+                children: [
+                  ProfilePhotoPicker(
+                    name: '${_firstCtrl.text} ${_lastCtrl.text}'.trim(),
+                    localImageBytes: _photoBytes,
+                    radius: 42,
+                    onPhotoPicked: (bytes, ext) async {
+                      setState(() {
+                        _photoBytes = bytes;
+                        _photoExt = ext;
+                      });
+                    },
+                    onPhotoRemoved: () async {
+                      setState(() {
+                        _photoBytes = null;
+                        _photoExt = null;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Profile Photo (Optional)',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _firstCtrl,
               textCapitalization: TextCapitalization.words,
@@ -502,7 +581,27 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             TextFormField(
               controller: _addressCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Address (Optional)'),
+              decoration: const InputDecoration(
+                labelText: 'Address *',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Address is required' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pincodeCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Pincode *',
+                hintText: '6-digit pincode',
+                prefixIcon: Icon(Icons.pin_drop_outlined),
+              ),
+              validator: (v) => validatePincode(v, required: true),
             ),
             const SizedBox(height: 24),
             FilledButton(
@@ -535,6 +634,7 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
   final _formKey = GlobalKey<FormState>();
   final _businessNameCtrl = TextEditingController();
   final _businessAddressCtrl = TextEditingController();
+  final _businessPincodeCtrl = TextEditingController();
   bool _submitting = false;
 
   final _authRepo = getIt<AuthRepository>();
@@ -543,6 +643,7 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
   void dispose() {
     _businessNameCtrl.dispose();
     _businessAddressCtrl.dispose();
+    _businessPincodeCtrl.dispose();
     super.dispose();
   }
 
@@ -551,6 +652,14 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
     setState(() => _submitting = true);
     try {
       final s = widget.flowState;
+      String? photoUrl;
+      if (s.photoBytes != null && s.photoExt != null) {
+        photoUrl = await _authRepo.uploadProfilePhoto(
+          bytes: s.photoBytes!,
+          fileExtension: s.photoExt!,
+        );
+      }
+
       if (s.role == _OnboardingRoleChoice.manufacturer) {
         await _authRepo.completeManufacturerOnboarding(
           firstName: s.firstName!,
@@ -558,9 +667,12 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
           nickName: s.nickName,
           gender: s.gender,
           mobile: s.mobile!,
-          address: s.address ?? '',
+          address: s.address!,
+          pincode: s.pincode!,
           businessName: _businessNameCtrl.text,
           businessAddress: _businessAddressCtrl.text,
+          businessPincode: _businessPincodeCtrl.text,
+          photoUrl: photoUrl,
         );
       } else {
         await _authRepo.completeDistributorOnboarding(
@@ -570,9 +682,12 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
           nickName: s.nickName,
           gender: s.gender,
           mobile: s.mobile!,
-          address: s.address ?? '',
+          address: s.address!,
+          pincode: s.pincode!,
           businessName: _businessNameCtrl.text,
           businessAddress: _businessAddressCtrl.text,
+          businessPincode: _businessPincodeCtrl.text,
+          photoUrl: photoUrl,
         );
       }
 
@@ -581,6 +696,7 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
               (cur) => cur.copyWith(
                 businessName: _businessNameCtrl.text,
                 businessAddress: _businessAddressCtrl.text,
+                businessPincode: _businessPincodeCtrl.text,
               ),
             );
       }
@@ -626,9 +742,26 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
               controller: _businessAddressCtrl,
               maxLines: 3,
               decoration: const InputDecoration(
-                labelText: 'Business Address (Optional)',
+                labelText: 'Business Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Business address is required' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _businessPincodeCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Business Pincode *',
+                hintText: '6-digit pincode',
+                prefixIcon: Icon(Icons.pin_drop_outlined),
+              ),
+              validator: (v) => validatePincode(v, required: true),
             ),
             const SizedBox(height: 24),
             FilledButton(

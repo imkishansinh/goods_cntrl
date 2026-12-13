@@ -11,6 +11,7 @@ class Business extends Equatable {
     required this.status,
     required this.uniqueCode,
     this.address,
+    this.pincode,
     this.createdBy,
     this.createdAt,
   });
@@ -21,8 +22,18 @@ class Business extends Equatable {
   final BusinessStatus status;
   final String uniqueCode;
   final String? address;
+  final String? pincode;
   final String? createdBy;
   final DateTime? createdAt;
+
+  String? get formattedAddress {
+    final addr = address?.trim() ?? '';
+    final pin = pincode?.trim() ?? '';
+    if (addr.isEmpty && pin.isEmpty) return null;
+    if (addr.isEmpty) return pin;
+    if (pin.isEmpty) return addr;
+    return '$addr - $pin';
+  }
 
   factory Business.fromJson(Map<String, dynamic> json) {
     return Business(
@@ -32,6 +43,7 @@ class Business extends Equatable {
       status: BusinessStatus.fromDb(json['status'] as String? ?? 'PENDING'),
       uniqueCode: json['business_unique_code'] as String? ?? '',
       address: json['address'] as String?,
+      pincode: json['pincode'] as String?,
       createdBy: json['created_by'] as String?,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String)
@@ -47,6 +59,7 @@ class Business extends Equatable {
         status,
         uniqueCode,
         address,
+        pincode,
         createdBy,
         createdAt,
       ];
@@ -164,6 +177,8 @@ class OrderingCarpenterSummary extends Equatable {
     required this.orderCount,
     this.nickName,
     this.address,
+    this.pincode,
+    this.photoUrl,
     this.lastOrderAt,
   });
 
@@ -173,6 +188,8 @@ class OrderingCarpenterSummary extends Equatable {
   final String? nickName;
   final String mobile;
   final String? address;
+  final String? pincode;
+  final String? photoUrl;
   final int orderCount;
   final DateTime? lastOrderAt;
 
@@ -186,6 +203,8 @@ class OrderingCarpenterSummary extends Equatable {
       nickName: json['nick_name'] as String?,
       mobile: json['mobile'] as String? ?? '',
       address: json['address'] as String?,
+      pincode: json['pincode'] as String?,
+      photoUrl: json['photo_url'] as String?,
       orderCount: (json['order_count'] as num?)?.toInt() ?? 0,
       lastOrderAt: json['last_order_at'] != null
           ? DateTime.tryParse(json['last_order_at'] as String)
@@ -201,6 +220,8 @@ class OrderingCarpenterSummary extends Equatable {
         nickName,
         mobile,
         address,
+        pincode,
+        photoUrl,
         orderCount,
         lastOrderAt,
       ];

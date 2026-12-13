@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../launcher/product_editor_launcher.dart';
 
@@ -21,6 +22,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
   final _skuCtrl = TextEditingController();
   final _unitCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  final _pdfUrlCtrl = TextEditingController();
   bool _isActive = true;
   bool _saving = false;
 
@@ -37,6 +39,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
       _skuCtrl.text = existing.sku ?? '';
       _unitCtrl.text = existing.unit ?? '';
       _descCtrl.text = existing.description ?? '';
+      _pdfUrlCtrl.text = existing.pdfUrl ?? '';
       _isActive = existing.isActive;
     }
   }
@@ -47,6 +50,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
     _skuCtrl.dispose();
     _unitCtrl.dispose();
     _descCtrl.dispose();
+    _pdfUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -61,6 +65,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               sku: _skuCtrl.text,
               unit: _unitCtrl.text,
               description: _descCtrl.text,
+              pdfUrl: _pdfUrlCtrl.text,
               isActive: _isActive,
             )
           : await _productRepo.createProduct(
@@ -69,6 +74,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               sku: _skuCtrl.text,
               unit: _unitCtrl.text,
               description: _descCtrl.text,
+              pdfUrl: _pdfUrlCtrl.text,
             );
       if (mounted) {
         context.pop(ProductEditorResult(saved: true, product: product));
@@ -124,6 +130,17 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               decoration: const InputDecoration(
                 labelText: 'Description (Optional)',
               ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _pdfUrlCtrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'PDF Reference URL (Optional)',
+                hintText: 'https://example.com/catalog.pdf',
+                prefixIcon: Icon(Icons.picture_as_pdf_outlined),
+              ),
+              validator: validateOptionalHttpUrl,
             ),
             if (_isEditing) ...[
               const SizedBox(height: 12),

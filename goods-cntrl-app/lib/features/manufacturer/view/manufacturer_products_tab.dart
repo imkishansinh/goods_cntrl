@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../app/di/injection.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../data/repositories/product_repository.dart';
@@ -142,6 +143,13 @@ class _ManufacturerProductsTabState extends State<ManufacturerProductsTab> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (product.hasPdfUrl)
+                            IconButton(
+                              tooltip: 'Open PDF Reference',
+                              icon: const Icon(Icons.picture_as_pdf_outlined),
+                              onPressed: () =>
+                                  launchExternalUrl(context, product.pdfUrl!),
+                            ),
                           if (!product.isActive)
                             const Chip(label: Text('Archived')),
                           const Icon(Icons.chevron_right),
