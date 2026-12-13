@@ -1,0 +1,55 @@
+import 'package:equatable/equatable.dart';
+
+class Product extends Equatable {
+  const Product({
+    required this.id,
+    required this.manufacturerBusinessId,
+    required this.name,
+    this.description,
+    this.sku,
+    this.unit,
+    this.isActive = true,
+    this.manufacturerName,
+    this.createdAt,
+  });
+
+  final String id;
+  final String manufacturerBusinessId;
+  final String name;
+  final String? description;
+  final String? sku;
+  final String? unit;
+  final bool isActive;
+  final String? manufacturerName;
+  final DateTime? createdAt;
+
+  factory Product.fromJson(Map<String, dynamic> json) {
+    final businessMap = json['businesses'] as Map<String, dynamic>?;
+    return Product(
+      id: json['id'] as String,
+      manufacturerBusinessId: json['manufacturer_business_id'] as String,
+      name: json['name'] as String? ?? '',
+      description: json['description'] as String?,
+      sku: json['sku'] as String?,
+      unit: json['unit'] as String?,
+      isActive: json['is_active'] as bool? ?? true,
+      manufacturerName: businessMap?['business_name'] as String?,
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        id,
+        manufacturerBusinessId,
+        name,
+        description,
+        sku,
+        unit,
+        isActive,
+        manufacturerName,
+        createdAt,
+      ];
+}

@@ -1,0 +1,199 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../app/di/injection.dart';
+import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/paginated_list_view.dart';
+import '../../../data/repositories/product_repository.dart';
+import '../../../domain/models/product.dart';
+import '../../auth/bloc/auth_bloc.dart';
+import '../navigation/carpenter_navigator.dart';
+
+class CarpenterCatalogTab extends StatefulWidget {
+  const CarpenterCatalogTab({super.key});
+
+  @override
+  State<CarpenterCatalogTab> createState() => _CarpenterCatalogTabState();
+}
+
+class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
+  final _productRepo = getIt<ProductRepository>();
+  final _navigator = getIt<CarpenterNavigator>();
+  final _searchCtrl = TextEditingController();
+  Timer? _debounce;
+
+  List<Product> _products = const [];
+  String _query = '';
+  int _page = 0;
+  bool _hasMore = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() => _query = value);
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _load(reset: true);
+    });
+  }
+
+  Future<void> _load({required bool reset}) async {
+    if (reset) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _page = 0;
+      });
+    } else {
+      if (_loadingMore || !_hasMore) return;
+      setState(() => _loadingMore = true);
+    }
+
+    try {
+      final nextPage = reset ? 0 : _page + 1;
+      final res = await _productRepo.getProductsPage(
+        activeOnly: true,
+        searchQuery: _query.trim().isEmpty ? null : _query.trim(),
+        page: nextPage,
+      );
+      if (mounted) {
+        setState(() {
+          _products = reset ? res.items : [..._products, ...res.items];
+          _page = nextPage;
+          _hasMore = res.hasMore;
+        });
+      }
+    } catch (e) {
+      if (mounted && reset) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _startOrder([Product? initialProduct]) async {
+    final userId = context.read<AuthBloc>().state.profile?.id;
+    if (userId == null) return;
+    final res = await _navigator.openCreateOrder(
+      context,
+      carpenterUserId: userId,
+      initialProduct: initialProduct,
+    );
+    if (res?.created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Order request placed!')),
+      );
+      _navigator.openOrdersTab(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Explore Products')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _startOrder(),
+        icon: const Icon(Icons.add_shopping_cart),
+        label: const Text('New Order'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: _searchCtrl,
+              decoration: InputDecoration(
+                hintText: 'Search products by name or SKU...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          _onSearchChanged('');
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: _onSearchChanged,
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? EmptyStateView(
+                        icon: Icons.error_outline,
+                        title: 'Could not load products',
+                        subtitle: _error,
+                        action: OutlinedButton(
+                          onPressed: () => _load(reset: true),
+                          child: const Text('Retry'),
+                        ),
+                      )
+                    : PaginatedListView<Product>(
+                        items: _products,
+                        hasMore: _hasMore,
+                        isLoadingMore: _loadingMore,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                        onRefresh: () => _load(reset: true),
+                        onLoadMore: () => _load(reset: false),
+                        emptyWidget: const EmptyStateView(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'No products found',
+                          subtitle:
+                              'Products from your connected Distributors & Manufacturers appear here.',
+                        ),
+                        itemBuilder: (context, product, _) => Card(
+                          child: ListTile(
+                            title: Text(
+                              product.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              [
+                                if (product.manufacturerName != null)
+                                  product.manufacturerName!,
+                                if (product.unit != null) 'Unit: ${product.unit}',
+                                if (product.description != null)
+                                  product.description!,
+                              ].join(' • '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: FilledButton.tonal(
+                              onPressed: () => _startOrder(product),
+                              child: const Text('Order'),
+                            ),
+                          ),
+                        ),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}

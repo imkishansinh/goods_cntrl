@@ -1,0 +1,247 @@
+import 'dart:async';
+
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
+
+import '../../../data/repositories/auth_repository.dart';
+import '../../../data/repositories/business_repository.dart';
+import '../../../domain/enums/app_enums.dart';
+import '../../../domain/models/business.dart';
+import '../../../domain/models/user_profile.dart';
+
+enum AppAuthStatus {
+  unknown,
+  unauthenticated,
+  needsOnboarding,
+  pendingApproval,
+  blocked,
+  authenticated,
+}
+
+sealed class AppAuthEvent extends Equatable {
+  const AppAuthEvent();
+
+  @override
+  List<Object?> get props => [];
+}
+
+final class AppAuthCheckRequested extends AppAuthEvent {
+  const AppAuthCheckRequested();
+}
+
+final class AppAuthInviteCodeCaptured extends AppAuthEvent {
+  const AppAuthInviteCodeCaptured(this.inviteCode);
+  final String inviteCode;
+
+  @override
+  List<Object?> get props => [inviteCode];
+}
+
+final class AppAuthSignOutRequested extends AppAuthEvent {
+  const AppAuthSignOutRequested();
+}
+
+class AppAuthState extends Equatable {
+  const AppAuthState({
+    this.status = AppAuthStatus.unknown,
+    this.profile,
+    this.userBusinesses = const [],
+    this.distributorConnections = const [],
+    this.pendingInviteCode,
+    this.pendingReason,
+    this.errorMessage,
+  });
+
+  final AppAuthStatus status;
+  final UserProfile? profile;
+  final List<UserBusiness> userBusinesses;
+  final List<ManufacturerDistributorConnection> distributorConnections;
+  final String? pendingInviteCode;
+  final String? pendingReason;
+  final String? errorMessage;
+
+  Business? get primaryBusiness {
+    for (final ub in userBusinesses) {
+      if (ub.accessStatus == AccessStatus.active && ub.business != null) {
+        return ub.business;
+      }
+    }
+    return userBusinesses.isNotEmpty ? userBusinesses.first.business : null;
+  }
+
+  AppAuthState copyWith({
+    AppAuthStatus? status,
+    UserProfile? profile,
+    List<UserBusiness>? userBusinesses,
+    List<ManufacturerDistributorConnection>? distributorConnections,
+    String? pendingInviteCode,
+    bool clearPendingInviteCode = false,
+    String? pendingReason,
+    String? errorMessage,
+  }) {
+    return AppAuthState(
+      status: status ?? this.status,
+      profile: profile ?? this.profile,
+      userBusinesses: userBusinesses ?? this.userBusinesses,
+      distributorConnections: distributorConnections ?? this.distributorConnections,
+      pendingInviteCode:
+          clearPendingInviteCode ? null : (pendingInviteCode ?? this.pendingInviteCode),
+      pendingReason: pendingReason ?? this.pendingReason,
+      errorMessage: errorMessage,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        status,
+        profile,
+        userBusinesses,
+        distributorConnections,
+        pendingInviteCode,
+        pendingReason,
+        errorMessage,
+      ];
+}
+
+class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
+  AuthBloc({
+    required this._authRepository,
+    required this._businessRepository,
+  })  : super(const AppAuthState()) {
+    on<AppAuthCheckRequested>(_onCheckRequested);
+    on<AppAuthInviteCodeCaptured>(_onInviteCodeCaptured);
+    on<AppAuthSignOutRequested>(_onSignOutRequested);
+
+    _authSub = _authRepository.onAuthStateChange.listen((_) {
+      add(const AppAuthCheckRequested());
+    });
+  }
+
+  final AuthRepository _authRepository;
+  final BusinessRepository _businessRepository;
+  StreamSubscription<AuthState>? _authSub;
+
+  Future<void> _onCheckRequested(
+    AppAuthCheckRequested event,
+    Emitter<AppAuthState> emit,
+  ) async {
+    final user = _authRepository.currentUser;
+    if (user == null) {
+      emit(
+        AppAuthState(
+          status: AppAuthStatus.unauthenticated,
+          pendingInviteCode: state.pendingInviteCode,
+        ),
+      );
+      return;
+    }
+
+    try {
+      final profile = await _authRepository.getProfile(user.id);
+      if (profile == null) {
+        emit(
+          AppAuthState(
+            status: AppAuthStatus.needsOnboarding,
+            pendingInviteCode: state.pendingInviteCode,
+          ),
+        );
+        return;
+      }
+
+      if (profile.userStatus == UserStatus.blocked) {
+        emit(
+          AppAuthState(
+            status: AppAuthStatus.blocked,
+            profile: profile,
+            pendingReason: 'Your account has been blocked. Contact support.',
+          ),
+        );
+        return;
+      }
+
+      final businesses = await _authRepository.getUserBusinesses(user.id);
+
+      if (profile.userType == UserType.manufacturer) {
+        final hasActiveMfg = businesses.any(
+          (ub) =>
+              ub.accessStatus == AccessStatus.active &&
+              ub.business?.status == BusinessStatus.active,
+        );
+        if (profile.userStatus != UserStatus.active || !hasActiveMfg) {
+          emit(
+            AppAuthState(
+              status: AppAuthStatus.pendingApproval,
+              profile: profile,
+              userBusinesses: businesses,
+              pendingReason:
+                  'Your Manufacturer account is pending GoodsCntrl Admin approval.',
+            ),
+          );
+          return;
+        }
+      }
+
+      List<ManufacturerDistributorConnection> distConnections = const [];
+      if (profile.userType == UserType.distributor) {
+        final distBusiness = businesses.isNotEmpty ? businesses.first.business : null;
+        if (distBusiness != null) {
+          distConnections = await _businessRepository
+              .getManufacturerConnectionsForDistributor(distBusiness.id);
+        }
+        final hasActiveConnection =
+            distConnections.any((c) => c.status == AccessStatus.active);
+        if (!hasActiveConnection) {
+          emit(
+            AppAuthState(
+              status: AppAuthStatus.pendingApproval,
+              profile: profile,
+              userBusinesses: businesses,
+              distributorConnections: distConnections,
+              pendingReason:
+                  'Your Distributor account is waiting for Manufacturer approval.',
+            ),
+          );
+          return;
+        }
+      }
+
+      emit(
+        AppAuthState(
+          status: AppAuthStatus.authenticated,
+          profile: profile,
+          userBusinesses: businesses,
+          distributorConnections: distConnections,
+          pendingInviteCode: state.pendingInviteCode,
+        ),
+      );
+    } catch (e) {
+      emit(
+        state.copyWith(
+          errorMessage: e.toString(),
+        ),
+      );
+    }
+  }
+
+  void _onInviteCodeCaptured(
+    AppAuthInviteCodeCaptured event,
+    Emitter<AppAuthState> emit,
+  ) {
+    emit(state.copyWith(pendingInviteCode: event.inviteCode));
+  }
+
+  Future<void> _onSignOutRequested(
+    AppAuthSignOutRequested event,
+    Emitter<AppAuthState> emit,
+  ) async {
+    await _authRepository.signOut();
+    emit(const AppAuthState(status: AppAuthStatus.unauthenticated));
+  }
+
+  @override
+  Future<void> close() {
+    _authSub?.cancel();
+    return super.close();
+  }
+}

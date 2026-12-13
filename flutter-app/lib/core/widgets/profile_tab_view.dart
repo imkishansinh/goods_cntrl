@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../app/di/injection.dart';
+import '../../core/errors/failures.dart';
+import '../../data/repositories/business_repository.dart';
+import '../../domain/enums/app_enums.dart';
+import '../../features/auth/bloc/auth_bloc.dart';
+import 'business_qr_dialog.dart';
+import 'qr_scanner_page.dart';
+
+class ProfileTabView extends StatefulWidget {
+  const ProfileTabView({super.key});
+
+  @override
+  State<ProfileTabView> createState() => _ProfileTabViewState();
+}
+
+class _ProfileTabViewState extends State<ProfileTabView> {
+  final _businessRepo = getIt<BusinessRepository>();
+  final _qrLauncher = getIt<QrScannerLauncher>();
+
+  Future<void> _connectAnotherBusiness() async {
+    final codeCtrl = TextEditingController();
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connect Another Business'),
+        content: TextField(
+          controller: codeCtrl,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: 'Business Invite Code',
+            hintText: 'e.g. GC-8F3K2A',
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: () async {
+                final scanned = await _qrLauncher.launch(ctx);
+                if (scanned != null && scanned.isNotEmpty) {
+                  codeCtrl.text = scanned;
+                }
+              },
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(codeCtrl.text.trim()),
+            child: const Text('Connect'),
+          ),
+        ],
+      ),
+    );
+    codeCtrl.dispose();
+
+    if (submitted == null || submitted.isEmpty || !mounted) return;
+    try {
+      await _businessRepo.connectBusinessByCode(submitted);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Business connection request submitted!')),
+      );
+      context.read<AuthBloc>().add(const AppAuthCheckRequested());
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = context.watch<AuthBloc>().state;
+    final profile = authState.profile;
+    final business = authState.primaryBusiness;
+    final theme = Theme.of(context);
+
+    if (profile == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final canInviteDownstream = profile.userType == UserType.manufacturer ||
+        profile.userType == UserType.distributor;
+    final canConnectUpstream = profile.userType == UserType.distributor ||
+        profile.userType == UserType.carpenter;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profile')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    child: Text(
+                      profile.firstName.isNotEmpty
+                          ? profile.firstName[0].toUpperCase()
+                          : '?',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: theme.colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          profile.displayName,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          profile.userType.label,
+                          style: TextStyle(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (profile.mobile.isNotEmpty) Text(profile.mobile),
+                        if (profile.email != null)
+                          Text(
+                            profile.email!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (business != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.storefront_outlined),
+                title: Text(
+                  business.businessName,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text('Code: ${business.uniqueCode}'),
+                trailing: canInviteDownstream
+                    ? IconButton(
+                        tooltip: 'Show Invite QR',
+                        icon: const Icon(Icons.qr_code_2),
+                        onPressed: () {
+                          showDialog<void>(
+                            context: context,
+                            builder: (_) => BusinessQrDialog(
+                              businessName: business.businessName,
+                              uniqueCode: business.uniqueCode,
+                              targetRoleLabel:
+                                  profile.userType == UserType.manufacturer
+                                      ? 'Distributor'
+                                      : 'Carpenter',
+                            ),
+                          );
+                        },
+                      )
+                    : null,
+              ),
+            ),
+          ],
+          if (canConnectUpstream) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _connectAnotherBusiness,
+              icon: const Icon(Icons.add_link),
+              label: Text(
+                profile.userType == UserType.distributor
+                    ? 'Connect Another Manufacturer'
+                    : 'Connect Another Distributor',
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
+          FilledButton.tonalIcon(
+            onPressed: () =>
+                context.read<AuthBloc>().add(const AppAuthSignOutRequested()),
+            icon: const Icon(Icons.logout),
+            label: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
+}

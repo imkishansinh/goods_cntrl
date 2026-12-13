@@ -1,0 +1,226 @@
+import 'package:equatable/equatable.dart';
+
+import '../enums/app_enums.dart';
+
+class GuestModel extends Equatable {
+  const GuestModel({
+    required this.id,
+    required this.name,
+    this.mobile,
+    this.address,
+    this.notes,
+  });
+
+  final String id;
+  final String name;
+  final String? mobile;
+  final String? address;
+  final String? notes;
+
+  factory GuestModel.fromJson(Map<String, dynamic> json) {
+    return GuestModel(
+      id: json['id'] as String,
+      name: json['name'] as String? ?? '',
+      mobile: json['mobile'] as String?,
+      address: json['address'] as String?,
+      notes: json['notes'] as String?,
+    );
+  }
+
+  @override
+  List<Object?> get props => [id, name, mobile, address, notes];
+}
+
+class OrderItemModel extends Equatable {
+  const OrderItemModel({
+    required this.id,
+    required this.orderId,
+    required this.productId,
+    required this.quantity,
+    this.productName,
+    this.productUnit,
+    this.unitNote,
+  });
+
+  final String id;
+  final String orderId;
+  final String productId;
+  final double quantity;
+  final String? productName;
+  final String? productUnit;
+  final String? unitNote;
+
+  factory OrderItemModel.fromJson(Map<String, dynamic> json) {
+    final productMap = json['products'] as Map<String, dynamic>?;
+    return OrderItemModel(
+      id: json['id'] as String,
+      orderId: json['order_id'] as String,
+      productId: json['product_id'] as String,
+      quantity: (json['quantity'] as num).toDouble(),
+      productName: productMap?['name'] as String?,
+      productUnit: productMap?['unit'] as String?,
+      unitNote: json['unit_note'] as String?,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        id,
+        orderId,
+        productId,
+        quantity,
+        productName,
+        productUnit,
+        unitNote,
+      ];
+}
+
+class OrderItemDraft extends Equatable {
+  const OrderItemDraft({
+    required this.productId,
+    required this.productName,
+    required this.quantity,
+    this.unit,
+    this.unitNote,
+  });
+
+  final String productId;
+  final String productName;
+  final double quantity;
+  final String? unit;
+  final String? unitNote;
+
+  Map<String, dynamic> toRpcJson() => {
+        'product_id': productId,
+        'quantity': quantity,
+        if (unitNote != null && unitNote!.trim().isNotEmpty) 'unit_note': unitNote!.trim(),
+      };
+
+  OrderItemDraft copyWith({double? quantity, String? unitNote}) {
+    return OrderItemDraft(
+      productId: productId,
+      productName: productName,
+      quantity: quantity ?? this.quantity,
+      unit: unit,
+      unitNote: unitNote ?? this.unitNote,
+    );
+  }
+
+  @override
+  List<Object?> get props => [productId, productName, quantity, unit, unitNote];
+}
+
+class OrderModel extends Equatable {
+  const OrderModel({
+    required this.id,
+    required this.orderNumber,
+    required this.manufacturerBusinessId,
+    required this.distributorBusinessId,
+    required this.carpenterUserId,
+    required this.placedByUserId,
+    required this.status,
+    required this.paymentStatus,
+    required this.createdAt,
+    this.paymentDueDate,
+    this.paymentNotes,
+    this.notes,
+    this.items = const [],
+    this.manufacturerName,
+    this.distributorName,
+    this.carpenterName,
+    this.carpenterMobile,
+    this.guest,
+  });
+
+  final String id;
+  final String orderNumber;
+  final String manufacturerBusinessId;
+  final String distributorBusinessId;
+  final String carpenterUserId;
+  final String placedByUserId;
+  final OrderStatus status;
+  final PaymentStatus paymentStatus;
+  final DateTime? paymentDueDate;
+  final String? paymentNotes;
+  final String? notes;
+  final DateTime createdAt;
+  final List<OrderItemModel> items;
+  final String? manufacturerName;
+  final String? distributorName;
+  final String? carpenterName;
+  final String? carpenterMobile;
+
+  /// Only populated for Manufacturer and Carpenter queries (RLS blocks Distributors).
+  final GuestModel? guest;
+
+  bool get placedOnBehalf => placedByUserId != carpenterUserId;
+
+  factory OrderModel.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['order_items'] as List<dynamic>? ?? const [];
+    final mfgMap = json['manufacturer'] as Map<String, dynamic>?;
+    final distMap = json['distributor'] as Map<String, dynamic>?;
+    final carpMap = json['carpenter'] as Map<String, dynamic>?;
+
+    GuestModel? parsedGuest;
+    final rawOrderGuests = json['order_guests'];
+    if (rawOrderGuests is Map<String, dynamic>) {
+      final guestMap = rawOrderGuests['guests'] as Map<String, dynamic>?;
+      if (guestMap != null) parsedGuest = GuestModel.fromJson(guestMap);
+    } else if (rawOrderGuests is List && rawOrderGuests.isNotEmpty) {
+      final first = rawOrderGuests.first as Map<String, dynamic>?;
+      final guestMap = first?['guests'] as Map<String, dynamic>?;
+      if (guestMap != null) parsedGuest = GuestModel.fromJson(guestMap);
+    }
+
+    final carpName = carpMap != null
+        ? '${carpMap['first_name'] ?? ''} ${carpMap['last_name'] ?? ''}'.trim()
+        : null;
+
+    return OrderModel(
+      id: json['id'] as String,
+      orderNumber: json['order_number'] as String? ?? '',
+      manufacturerBusinessId: json['manufacturer_business_id'] as String,
+      distributorBusinessId: json['distributor_business_id'] as String,
+      carpenterUserId: json['carpenter_user_id'] as String,
+      placedByUserId: json['placed_by_user_id'] as String,
+      status: OrderStatus.fromDb(json['status'] as String? ?? 'ORDERED'),
+      paymentStatus: PaymentStatus.fromDb(json['payment_status'] as String? ?? 'NOT_APPLICABLE'),
+      paymentDueDate: json['payment_due_date'] != null
+          ? DateTime.tryParse(json['payment_due_date'] as String)
+          : null,
+      paymentNotes: json['payment_notes'] as String?,
+      notes: json['notes'] as String?,
+      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
+      items: rawItems
+          .map((e) => OrderItemModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      manufacturerName: mfgMap?['business_name'] as String?,
+      distributorName: distMap?['business_name'] as String?,
+      carpenterName: carpName,
+      carpenterMobile: carpMap?['mobile'] as String?,
+      guest: parsedGuest,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        id,
+        orderNumber,
+        manufacturerBusinessId,
+        distributorBusinessId,
+        carpenterUserId,
+        placedByUserId,
+        status,
+        paymentStatus,
+        paymentDueDate,
+        paymentNotes,
+        notes,
+        createdAt,
+        items,
+        manufacturerName,
+        distributorName,
+        carpenterName,
+        carpenterMobile,
+        guest,
+      ];
+}

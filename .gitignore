@@ -1,0 +1,27 @@
+# OS & Editor files
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Secrets & Environment files
+.env
+.env.*
+
+# Flutter / Dart build artifacts
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/android/local.properties
+**/android/.gradle/
+**/ios/Pods/
+**/ios/.symlinks/
+
+# Web / Node (future)
+web/node_modules/
+web/.next/
+web/dist/
+
+# Supabase local temp
+supabase/.temp/

@@ -1,0 +1,122 @@
+import 'package:flutter/foundation.dart';
+
+import '../../core/pagination/paginated_result.dart';
+import '../../domain/enums/app_enums.dart';
+import '../../domain/models/order.dart';
+import '../services/supabase_order_service.dart';
+
+class OrderRepository {
+  OrderRepository(this._service);
+
+  final SupabaseOrderService _service;
+
+  /// Incremented whenever an order is created or updated so active tabs auto-refresh.
+  final ValueNotifier<int> ordersRevision = ValueNotifier<int>(0);
+
+  Future<PaginatedResult<OrderModel>> getOrdersForManufacturer(
+    String manufacturerBusinessId, {
+    OrderStatus? status,
+    int page = 0,
+    int pageSize = PaginatedResult.defaultPageSize,
+  }) async {
+    final rows = await _service.fetchOrdersForManufacturer(
+      manufacturerBusinessId,
+      status: status,
+      page: page,
+      pageSize: pageSize,
+    );
+    return PaginatedResult.fromFetchedRows(
+      rows.map(OrderModel.fromJson).toList(),
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<PaginatedResult<OrderModel>> getOrdersForDistributor(
+    String distributorBusinessId, {
+    OrderStatus? status,
+    bool pendingPaymentsOnly = false,
+    int page = 0,
+    int pageSize = PaginatedResult.defaultPageSize,
+  }) async {
+    final rows = await _service.fetchOrdersForDistributor(
+      distributorBusinessId,
+      status: status,
+      pendingPaymentsOnly: pendingPaymentsOnly,
+      page: page,
+      pageSize: pageSize,
+    );
+    return PaginatedResult.fromFetchedRows(
+      rows.map(OrderModel.fromJson).toList(),
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<PaginatedResult<OrderModel>> getOrdersForCarpenter(
+    String carpenterUserId, {
+    OrderStatus? status,
+    int page = 0,
+    int pageSize = PaginatedResult.defaultPageSize,
+  }) async {
+    final rows = await _service.fetchOrdersForCarpenter(
+      carpenterUserId,
+      status: status,
+      page: page,
+      pageSize: pageSize,
+    );
+    return PaginatedResult.fromFetchedRows(
+      rows.map(OrderModel.fromJson).toList(),
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<String> createOrder({
+    required String manufacturerBusinessId,
+    required String distributorBusinessId,
+    required String carpenterUserId,
+    required List<OrderItemDraft> items,
+    String? notes,
+    String? guestName,
+    String? guestMobile,
+    String? guestAddress,
+    String? guestNotes,
+  }) async {
+    final id = await _service.createOrderWithItems(
+      manufacturerBusinessId: manufacturerBusinessId,
+      distributorBusinessId: distributorBusinessId,
+      carpenterUserId: carpenterUserId,
+      items: items.map((e) => e.toRpcJson()).toList(),
+      notes: notes,
+      guestName: guestName,
+      guestMobile: guestMobile,
+      guestAddress: guestAddress,
+      guestNotes: guestNotes,
+    );
+    ordersRevision.value++;
+    return id;
+  }
+
+  Future<void> updateOrderStatus({
+    required String orderId,
+    required OrderStatus status,
+    PaymentStatus? paymentStatus,
+    DateTime? paymentDueDate,
+    String? paymentNotes,
+  }) async {
+    await _service.updateOrderStatus(
+      orderId: orderId,
+      status: status,
+      paymentStatus: paymentStatus,
+      paymentDueDate: paymentDueDate,
+      paymentNotes: paymentNotes,
+    );
+    ordersRevision.value++;
+  }
+
+  Future<void> markPaymentPaid(String orderId) async {
+    await _service.markPaymentPaid(orderId);
+    ordersRevision.value++;
+  }
+}

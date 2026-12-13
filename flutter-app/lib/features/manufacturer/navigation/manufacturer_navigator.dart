@@ -1,0 +1,50 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/widgets/business_qr_dialog.dart';
+import '../../../domain/models/business.dart';
+import '../../../domain/models/product.dart';
+import '../../../domain/models/user_profile.dart';
+import '../launcher/product_editor_launcher.dart';
+import '../launcher/user_editor_launcher.dart';
+
+class ManufacturerNavigator {
+  ManufacturerNavigator(this._productEditorLauncher, this._userEditorLauncher);
+
+  final ProductEditorLauncher _productEditorLauncher;
+  final UserEditorLauncher _userEditorLauncher;
+
+  Future<ProductEditorResult?> openProductEditor(
+    BuildContext context, {
+    required String manufacturerBusinessId,
+    Product? existingProduct,
+  }) {
+    return _productEditorLauncher.launch(
+      context,
+      ProductEditorArgs(
+        manufacturerBusinessId: manufacturerBusinessId,
+        existingProduct: existingProduct,
+      ),
+    );
+  }
+
+  Future<UserEditorResult?> openUserEditor(
+    BuildContext context, {
+    required UserProfile profile,
+  }) {
+    return _userEditorLauncher.launch(
+      context,
+      UserEditorArgs(profile: profile),
+    );
+  }
+
+  Future<void> openInviteDistributorQr(BuildContext context, Business business) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => BusinessQrDialog(
+        businessName: business.businessName,
+        uniqueCode: business.uniqueCode,
+        targetRoleLabel: 'Distributor',
+      ),
+    );
+  }
+}

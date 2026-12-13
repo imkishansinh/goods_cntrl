@@ -1,0 +1,101 @@
+import 'package:get_it/get_it.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/widgets/qr_scanner_page.dart';
+import '../../data/repositories/auth_repository.dart';
+import '../../data/repositories/business_repository.dart';
+import '../../data/repositories/order_repository.dart';
+import '../../data/repositories/product_repository.dart';
+import '../../data/services/supabase_auth_service.dart';
+import '../../data/services/supabase_business_service.dart';
+import '../../data/services/supabase_order_service.dart';
+import '../../data/services/supabase_product_service.dart';
+import '../../features/auth/bloc/auth_bloc.dart';
+import '../../features/auth/navigation/auth_navigator.dart';
+import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
+import '../../features/carpenter/navigation/carpenter_navigator.dart';
+import '../../features/distributor/launcher/distributor_order_launcher.dart';
+import '../../features/distributor/navigation/distributor_navigator.dart';
+import '../../features/manufacturer/launcher/product_editor_launcher.dart';
+import '../../features/manufacturer/launcher/user_editor_launcher.dart';
+import '../../features/manufacturer/navigation/manufacturer_navigator.dart';
+import '../../features/onboarding/launcher/onboarding_launcher.dart';
+import '../../features/onboarding/navigation/onboarding_navigator.dart';
+
+final getIt = GetIt.instance;
+
+void setupDependencies() {
+  if (getIt.isRegistered<SupabaseClient>()) return;
+
+  // Core client
+  getIt.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+
+  // Services
+  getIt.registerLazySingleton<SupabaseAuthService>(
+    () => SupabaseAuthService(getIt<SupabaseClient>()),
+  );
+  getIt.registerLazySingleton<SupabaseBusinessService>(
+    () => SupabaseBusinessService(getIt<SupabaseClient>()),
+  );
+  getIt.registerLazySingleton<SupabaseProductService>(
+    () => SupabaseProductService(getIt<SupabaseClient>()),
+  );
+  getIt.registerLazySingleton<SupabaseOrderService>(
+    () => SupabaseOrderService(getIt<SupabaseClient>()),
+  );
+
+  // Repositories
+  getIt.registerLazySingleton<AuthRepository>(
+    () => AuthRepository(getIt<SupabaseAuthService>()),
+  );
+  getIt.registerLazySingleton<BusinessRepository>(
+    () => BusinessRepository(getIt<SupabaseBusinessService>()),
+  );
+  getIt.registerLazySingleton<ProductRepository>(
+    () => ProductRepository(getIt<SupabaseProductService>()),
+  );
+  getIt.registerLazySingleton<OrderRepository>(
+    () => OrderRepository(getIt<SupabaseOrderService>()),
+  );
+
+  // Launchers (sole entry points for flows)
+  getIt.registerLazySingleton<QrScannerLauncher>(QrScannerLauncher.new);
+  getIt.registerLazySingleton<OnboardingLauncher>(OnboardingLauncher.new);
+  getIt.registerLazySingleton<ProductEditorLauncher>(ProductEditorLauncher.new);
+  getIt.registerLazySingleton<UserEditorLauncher>(UserEditorLauncher.new);
+  getIt.registerLazySingleton<DistributorOrderLauncher>(
+    DistributorOrderLauncher.new,
+  );
+  getIt.registerLazySingleton<CarpenterOrderLauncher>(CarpenterOrderLauncher.new);
+
+  // Feature Navigators
+  getIt.registerLazySingleton<AuthNavigator>(
+    () => AuthNavigator(
+      getIt<OnboardingLauncher>(),
+      getIt<QrScannerLauncher>(),
+    ),
+  );
+  getIt.registerLazySingleton<OnboardingNavigator>(
+    () => OnboardingNavigator(getIt<QrScannerLauncher>()),
+  );
+  getIt.registerLazySingleton<ManufacturerNavigator>(
+    () => ManufacturerNavigator(
+      getIt<ProductEditorLauncher>(),
+      getIt<UserEditorLauncher>(),
+    ),
+  );
+  getIt.registerLazySingleton<DistributorNavigator>(
+    () => DistributorNavigator(getIt<DistributorOrderLauncher>()),
+  );
+  getIt.registerLazySingleton<CarpenterNavigator>(
+    () => CarpenterNavigator(getIt<CarpenterOrderLauncher>()),
+  );
+
+  // Global AuthBloc
+  getIt.registerLazySingleton<AuthBloc>(
+    () => AuthBloc(
+      authRepository: getIt<AuthRepository>(),
+      businessRepository: getIt<BusinessRepository>(),
+    )..add(const AppAuthCheckRequested()),
+  );
+}
