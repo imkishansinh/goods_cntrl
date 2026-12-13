@@ -6,7 +6,7 @@ Multi-tenant B2B supply-chain and order-management platform connecting **Manufac
 
 ```text
 goods_cntrl/
-├── flutter-app/          # Flutter mobile app (Android & iOS)
+├── goods-cntrl-app/      # Flutter mobile app (Android & iOS)
 ├── web/                  # Future web application placeholder
 ├── supabase/             # PostgreSQL schema, RLS policies & RPC migrations
 └── DOMAIN_SETUP_TODO.md  # Production custom domain & deep-link checklist
@@ -15,7 +15,7 @@ goods_cntrl/
 ## Running the Flutter App
 
 ```bash
-cd flutter-app
+cd goods-cntrl-app
 flutter pub get
 flutter run
 ```

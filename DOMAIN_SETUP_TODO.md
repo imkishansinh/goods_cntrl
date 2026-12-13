@@ -19,15 +19,15 @@ Checklist of every place to update once you purchase and connect your custom dom
 ---
 
 ## 2. Flutter App Code
-- [ ] **`flutter-app/lib/core/config/env.dart`**:
+- [ ] **`goods-cntrl-app/lib/core/config/env.dart`**:
   - Update `inviteBaseUrl` default value to `https://<your-domain>/invite` (currently `https://goodsctrl.com/invite`).
-- [ ] **`flutter-app/lib/data/services/supabase_auth_service.dart`**:
+- [ ] **`goods-cntrl-app/lib/data/services/supabase_auth_service.dart`**:
   - Review `emailRedirectTo` in `signUpWithEmail` (`goodsctrl://login-callback` works for mobile; update to `https://<your-domain>/login-callback` if you want Universal Links / App Links to handle email confirmation).
 
 ---
 
 ## 3. Android App Links (Verified `https://` Deep Links)
-- [ ] **`flutter-app/android/app/src/main/AndroidManifest.xml`**:
+- [ ] **`goods-cntrl-app/android/app/src/main/AndroidManifest.xml`**:
   - Confirm `android:host` in the `https` intent-filter matches `<your-domain>` (currently `goodsctrl.com`, `pathPrefix="/invite"`).
   - Optionally add `<data android:scheme="https" android:host="<your-domain>" android:pathPrefix="/login-callback"/>`.
 - [ ] **Host `assetlinks.json`** at `https://<your-domain>/.well-known/assetlinks.json` (served with `Content-Type: application/json`, no redirects):
@@ -53,7 +53,7 @@ Checklist of every place to update once you purchase and connect your custom dom
 ---
 
 ## 4. iOS Universal Links
-- [ ] **`flutter-app/ios/Runner/Runner.entitlements`** (in Xcode → Signing & Capabilities → **Associated Domains**):
+- [ ] **`goods-cntrl-app/ios/Runner/Runner.entitlements`** (in Xcode → Signing & Capabilities → **Associated Domains**):
   - Add `applinks:<your-domain>`.
 - [ ] **Host `apple-app-site-association`** (no `.json` extension) at `https://<your-domain>/.well-known/apple-app-site-association` (served with `Content-Type: application/json`):
   ```json
