@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
+import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../launcher/order_detail_launcher.dart';
 import 'widgets/order_timeline_widget.dart';
 
@@ -76,6 +78,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   Future<void> _updateStatus(OrderStatus newStatus) async {
+    if (!_order.canRoleAct(widget.args.viewerRole)) return;
+    if (widget.args.viewerRole == UserType.distributor) {
+      final allowed = await ensureKycVerifiedOrPrompt(
+        context,
+        actionDescription: 'update order statuses',
+      );
+      if (!allowed || !mounted) return;
+    }
     if (newStatus == OrderStatus.completed) {
       await _showCompleteOrderDialog();
       return;
@@ -210,6 +220,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   Future<void> _markPaid() async {
+    if (!_order.canRoleAct(widget.args.viewerRole)) return;
+    if (widget.args.viewerRole == UserType.distributor) {
+      final allowed = await ensureKycVerifiedOrPrompt(
+        context,
+        actionDescription: 'mark payments as paid',
+      );
+      if (!allowed || !mounted) return;
+    }
     setState(() => _updating = true);
     try {
       await _orderRepo.markPaymentPaid(_order.id);
@@ -237,8 +255,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   Widget build(BuildContext context) {
     final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
     final role = widget.args.viewerRole;
-    final canCallCarpenter =
-        role == UserType.manufacturer || role == UserType.distributor;
+    final canActOnOrder = _order.canRoleAct(role);
+    final canCallCarpenter = _order.isCarpenterOrder &&
+        (role == UserType.manufacturer || role == UserType.distributor);
     final showGuest = _includeGuest && _order.guest != null;
 
     return PopScope<OrderDetailResult>(
@@ -286,13 +305,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'Created ${dateFmt.format(_order.createdAt.toLocal())}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          StatusBadge(
+                            label: _order.orderType.label,
+                            color: _order.isDistributorOrder
+                                ? Colors.teal
+                                : Colors.deepPurple,
+                          ),
+                          Text(
+                            'Created ${dateFmt.format(_order.createdAt.toLocal())}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
                       ),
                       if (_order.placedOnBehalf) ...[
                         const SizedBox(height: 8),
@@ -332,32 +367,34 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         label: 'Distributor',
                         value: _order.distributorName ?? '-',
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: _DetailRow(
-                              label: 'Carpenter',
-                              value: _order.carpenterName ?? '-',
-                              subtitle: canCallCarpenter
-                                  ? _order.carpenterMobile
-                                  : null,
-                            ),
-                          ),
-                          if (canCallCarpenter &&
-                              _order.carpenterMobile != null &&
-                              _order.carpenterMobile!.trim().isNotEmpty)
-                            IconButton.filledTonal(
-                              tooltip: 'Call Carpenter',
-                              icon: const Icon(Icons.call),
-                              onPressed: () => launchPhoneCall(
-                                context,
-                                _order.carpenterMobile!,
+                      if (_order.isCarpenterOrder) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: _DetailRow(
+                                label: 'Carpenter',
+                                value: _order.carpenterName ?? '-',
+                                subtitle: canCallCarpenter
+                                    ? _order.carpenterMobile
+                                    : null,
                               ),
                             ),
-                        ],
-                      ),
+                            if (canCallCarpenter &&
+                                _order.carpenterMobile != null &&
+                                _order.carpenterMobile!.trim().isNotEmpty)
+                              IconButton.filledTonal(
+                                tooltip: 'Call Carpenter',
+                                icon: const Icon(Icons.call),
+                                onPressed: () => launchPhoneCall(
+                                  context,
+                                  _order.carpenterMobile!,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -415,13 +452,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'x ${_order.items[i].quantity.toStringAsFixed(_order.items[i].quantity % 1 == 0 ? 0 : 2)}'
-                              '${_order.items[i].productUnit != null ? ' ${_order.items[i].productUnit}' : ''}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                            OrderItemQtyLabel(item: _order.items[i]),
                           ],
                         ),
                       ],
@@ -486,7 +517,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                           const SizedBox(height: 4),
                           Text('Notes: ${_order.paymentNotes!.trim()}'),
                         ],
-                        if (role == UserType.distributor &&
+                        if (canActOnOrder &&
                             _order.paymentStatus == PaymentStatus.pending) ...[
                           const SizedBox(height: 12),
                           Align(
@@ -553,8 +584,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 ),
               ],
 
-              // Distributor Status Actions
-              if (role == UserType.distributor &&
+              // Role-scoped Status Actions (Distributor -> Carpenter Orders, Manufacturer -> Distributor Orders)
+              if (canActOnOrder &&
                   (_order.status == OrderStatus.ordered ||
                       _order.status == OrderStatus.pending ||
                       _order.status == OrderStatus.accepted)) ...[

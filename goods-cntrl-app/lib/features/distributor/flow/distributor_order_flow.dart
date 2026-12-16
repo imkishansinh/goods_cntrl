@@ -63,29 +63,40 @@ class DistributorOrderFlowPage extends StatelessWidget {
           ),
         );
       },
-      onGeneratePages: (state, pages) => [
-        MaterialPage(
-          child: _SelectCarpenterAndMfgStep(
-            distributorBusinessId: args.distributorBusinessId,
-          ),
-        ),
-        if (state.carpenter != null && state.manufacturer != null)
+      onGeneratePages: (state, pages) {
+        final needsCarpenter = args.orderType == OrderType.carpenter;
+        final canProceedToProducts = state.manufacturer != null &&
+            (!needsCarpenter || state.carpenter != null);
+        return [
           MaterialPage(
-            child: _SelectProductsStep(
+            child: _SelectCarpenterAndMfgStep(
               distributorBusinessId: args.distributorBusinessId,
-              carpenter: state.carpenter!,
-              manufacturer: state.manufacturer!,
+              orderType: args.orderType,
             ),
           ),
-      ],
+          if (canProceedToProducts)
+            MaterialPage(
+              child: _SelectProductsStep(
+                distributorBusinessId: args.distributorBusinessId,
+                orderType: args.orderType,
+                carpenter: state.carpenter,
+                manufacturer: state.manufacturer!,
+              ),
+            ),
+        ];
+      },
     );
   }
 }
 
 class _SelectCarpenterAndMfgStep extends StatefulWidget {
-  const _SelectCarpenterAndMfgStep({required this.distributorBusinessId});
+  const _SelectCarpenterAndMfgStep({
+    required this.distributorBusinessId,
+    required this.orderType,
+  });
 
   final String distributorBusinessId;
+  final OrderType orderType;
 
   @override
   State<_SelectCarpenterAndMfgStep> createState() =>
@@ -125,17 +136,16 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        _businessRepo.searchInvitedCarpentersForDistributor(
-          distributorBusinessId: widget.distributorBusinessId,
-          limit: 20,
-        ),
-        _businessRepo.getManufacturerConnectionsForDistributor(
-          widget.distributorBusinessId,
-        ),
-      ]);
-      final carpenters = results[0] as List<UserProfile>;
-      final conns = results[1] as List<ManufacturerDistributorConnection>;
+      final isCarpenterOrder = widget.orderType == OrderType.carpenter;
+      final conns = await _businessRepo.getManufacturerConnectionsForDistributor(
+        widget.distributorBusinessId,
+      );
+      final carpenters = isCarpenterOrder
+          ? await _businessRepo.searchInvitedCarpentersForDistributor(
+              distributorBusinessId: widget.distributorBusinessId,
+              limit: 20,
+            )
+          : const <UserProfile>[];
       final activeMfgs = conns
           .where((c) => c.status == AccessStatus.active && c.manufacturerBusiness != null)
           .map((c) => c.manufacturerBusiness!)
@@ -144,7 +154,7 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
       if (mounted) {
         setState(() {
           _carpenterSuggestions = carpenters;
-          _hasAnyInvitedCarpenters = carpenters.isNotEmpty;
+          _hasAnyInvitedCarpenters = !isCarpenterOrder || carpenters.isNotEmpty;
           _manufacturers = activeMfgs;
           if (activeMfgs.length == 1) _selectedManufacturer = activeMfgs.first;
         });
@@ -199,8 +209,15 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isCarpenterOrder = widget.orderType == OrderType.carpenter;
     return Scaffold(
-      appBar: AppBar(title: const Text('Order on Behalf of Carpenter')),
+      appBar: AppBar(
+        title: Text(
+          isCarpenterOrder
+              ? 'Order on Behalf of Carpenter'
+              : 'Order from Manufacturer',
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -210,7 +227,7 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                   subtitle: _error,
                   action: OutlinedButton(onPressed: _load, child: const Text('Retry')),
                 )
-              : !_hasAnyInvitedCarpenters
+              : isCarpenterOrder && !_hasAnyInvitedCarpenters
                   ? const EmptyStateView(
                       icon: Icons.person_add_alt_1_outlined,
                       title: 'No invited Carpenters yet',
@@ -220,7 +237,8 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                   : ListView(
                       padding: const EdgeInsets.all(20),
                       children: [
-                        if (_selectedCarpenter != null) ...[
+                        if (isCarpenterOrder) ...[
+                          if (_selectedCarpenter != null) ...[
                           Text(
                             'Selected Carpenter *',
                             style: theme.textTheme.labelLarge?.copyWith(
@@ -327,7 +345,17 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                                   ),
                           ),
                         ],
-                        const SizedBox(height: 16),
+                        ],
+                        if (!isCarpenterOrder) ...[
+                          Text(
+                            'Place a Distributor Order Request directly with your Manufacturer. The Manufacturer will review and process this order.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        if (isCarpenterOrder) const SizedBox(height: 16),
                         DropdownButtonFormField<Business>(
                           initialValue: _selectedManufacturer,
                           decoration: const InputDecoration(
@@ -345,8 +373,8 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
                         ),
                         const SizedBox(height: 24),
                         FilledButton(
-                          onPressed: (_selectedCarpenter != null &&
-                                  _selectedManufacturer != null)
+                          onPressed: (_selectedManufacturer != null &&
+                                  (!isCarpenterOrder || _selectedCarpenter != null))
                               ? () => context.flow<_DistributorOrderState>().update(
                                     (s) => s.copyWith(
                                       carpenter: _selectedCarpenter,
@@ -365,12 +393,14 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
 class _SelectProductsStep extends StatefulWidget {
   const _SelectProductsStep({
     required this.distributorBusinessId,
-    required this.carpenter,
+    required this.orderType,
     required this.manufacturer,
+    this.carpenter,
   });
 
   final String distributorBusinessId;
-  final UserProfile carpenter;
+  final OrderType orderType;
+  final UserProfile? carpenter;
   final Business manufacturer;
 
   @override
@@ -432,13 +462,20 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
     if (_cart.isEmpty) return;
     setState(() => _submitting = true);
     try {
-      final orderId = await _orderRepo.createOrder(
-        manufacturerBusinessId: widget.manufacturer.id,
-        distributorBusinessId: widget.distributorBusinessId,
-        carpenterUserId: widget.carpenter.id,
-        items: _cart.values.toList(),
-        notes: _notesCtrl.text,
-      );
+      final orderId = widget.orderType == OrderType.distributor
+          ? await _orderRepo.createDistributorOrder(
+              manufacturerBusinessId: widget.manufacturer.id,
+              distributorBusinessId: widget.distributorBusinessId,
+              items: _cart.values.toList(),
+              notes: _notesCtrl.text,
+            )
+          : await _orderRepo.createOrder(
+              manufacturerBusinessId: widget.manufacturer.id,
+              distributorBusinessId: widget.distributorBusinessId,
+              carpenterUserId: widget.carpenter!.id,
+              items: _cart.values.toList(),
+              notes: _notesCtrl.text,
+            );
       if (mounted) {
         context.flow<_DistributorOrderState>().complete(
               (s) => s.copyWith(createdOrderId: orderId),

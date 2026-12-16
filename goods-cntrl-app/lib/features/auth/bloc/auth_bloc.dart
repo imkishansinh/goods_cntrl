@@ -6,8 +6,10 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
 
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
+import '../../../data/repositories/kyc_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
+import '../../../domain/models/kyc.dart';
 import '../../../domain/models/user_profile.dart';
 
 enum AppAuthStatus {
@@ -48,6 +50,7 @@ class AppAuthState extends Equatable {
     this.profile,
     this.userBusinesses = const [],
     this.distributorConnections = const [],
+    this.kycContext = const KycContext(),
     this.pendingInviteCode,
     this.pendingReason,
     this.errorMessage,
@@ -57,9 +60,20 @@ class AppAuthState extends Equatable {
   final UserProfile? profile;
   final List<UserBusiness> userBusinesses;
   final List<ManufacturerDistributorConnection> distributorConnections;
+  final KycContext kycContext;
   final String? pendingInviteCode;
   final String? pendingReason;
   final String? errorMessage;
+
+  bool get isKycActionBlocked =>
+      (profile?.userType == UserType.distributor ||
+          profile?.userType == UserType.carpenter) &&
+      kycContext.isActionBlocked;
+
+  bool get shouldShowKycNudge =>
+      (profile?.userType == UserType.distributor ||
+          profile?.userType == UserType.carpenter) &&
+      kycContext.shouldShowNudge;
 
   Business? get primaryBusiness {
     for (final ub in userBusinesses) {
@@ -75,6 +89,7 @@ class AppAuthState extends Equatable {
     UserProfile? profile,
     List<UserBusiness>? userBusinesses,
     List<ManufacturerDistributorConnection>? distributorConnections,
+    KycContext? kycContext,
     String? pendingInviteCode,
     bool clearPendingInviteCode = false,
     String? pendingReason,
@@ -85,6 +100,7 @@ class AppAuthState extends Equatable {
       profile: profile ?? this.profile,
       userBusinesses: userBusinesses ?? this.userBusinesses,
       distributorConnections: distributorConnections ?? this.distributorConnections,
+      kycContext: kycContext ?? this.kycContext,
       pendingInviteCode:
           clearPendingInviteCode ? null : (pendingInviteCode ?? this.pendingInviteCode),
       pendingReason: pendingReason ?? this.pendingReason,
@@ -98,6 +114,7 @@ class AppAuthState extends Equatable {
         profile,
         userBusinesses,
         distributorConnections,
+        kycContext,
         pendingInviteCode,
         pendingReason,
         errorMessage,
@@ -108,6 +125,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
   AuthBloc({
     required this._authRepository,
     required this._businessRepository,
+    required this._kycRepository,
   })  : super(const AppAuthState()) {
     on<AppAuthCheckRequested>(_onCheckRequested);
     on<AppAuthInviteCodeCaptured>(_onInviteCodeCaptured);
@@ -120,6 +138,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
 
   final AuthRepository _authRepository;
   final BusinessRepository _businessRepository;
+  final KycRepository _kycRepository;
   StreamSubscription<AuthState>? _authSub;
 
   Future<void> _onCheckRequested(
@@ -206,12 +225,23 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
         }
       }
 
+      var kycContext = const KycContext();
+      if (profile.userType == UserType.distributor ||
+          profile.userType == UserType.carpenter) {
+        try {
+          kycContext = await _kycRepository.getMyKycContext();
+        } catch (_) {
+          // Keep default context if KYC fetch fails transiently.
+        }
+      }
+
       emit(
         AppAuthState(
           status: AppAuthStatus.authenticated,
           profile: profile,
           userBusinesses: businesses,
           distributorConnections: distConnections,
+          kycContext: kycContext,
           pendingInviteCode: state.pendingInviteCode,
         ),
       );

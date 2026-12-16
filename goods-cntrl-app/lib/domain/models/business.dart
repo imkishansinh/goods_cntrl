@@ -10,6 +10,7 @@ class Business extends Equatable {
     required this.businessType,
     required this.status,
     required this.uniqueCode,
+    this.kycPolicy = KycPolicy.optional,
     this.address,
     this.pincode,
     this.createdBy,
@@ -21,6 +22,7 @@ class Business extends Equatable {
   final BusinessType businessType;
   final BusinessStatus status;
   final String uniqueCode;
+  final KycPolicy kycPolicy;
   final String? address;
   final String? pincode;
   final String? createdBy;
@@ -42,6 +44,7 @@ class Business extends Equatable {
       businessType: BusinessType.fromDb(json['business_type'] as String? ?? 'MANUFACTURER'),
       status: BusinessStatus.fromDb(json['status'] as String? ?? 'PENDING'),
       uniqueCode: json['business_unique_code'] as String? ?? '',
+      kycPolicy: KycPolicy.fromDb(json['kyc_policy'] as String? ?? 'OPTIONAL'),
       address: json['address'] as String?,
       pincode: json['pincode'] as String?,
       createdBy: json['created_by'] as String?,
@@ -58,6 +61,7 @@ class Business extends Equatable {
         businessType,
         status,
         uniqueCode,
+        kycPolicy,
         address,
         pincode,
         createdBy,
@@ -103,22 +107,32 @@ class InviteValidationResult extends Equatable {
     required this.businessId,
     required this.businessName,
     required this.businessType,
+    this.effectiveKycPolicy = KycPolicy.optional,
   });
 
   final String businessId;
   final String businessName;
   final BusinessType businessType;
+  final KycPolicy effectiveKycPolicy;
 
   factory InviteValidationResult.fromJson(Map<String, dynamic> json) {
     return InviteValidationResult(
       businessId: json['business_id'] as String,
       businessName: json['business_name'] as String,
       businessType: BusinessType.fromDb(json['business_type'] as String),
+      effectiveKycPolicy: KycPolicy.fromDb(
+        json['effective_kyc_policy'] as String? ?? 'OPTIONAL',
+      ),
     );
   }
 
   @override
-  List<Object?> get props => [businessId, businessName, businessType];
+  List<Object?> get props => [
+        businessId,
+        businessName,
+        businessType,
+        effectiveKycPolicy,
+      ];
 }
 
 class ManufacturerDistributorConnection extends Equatable {

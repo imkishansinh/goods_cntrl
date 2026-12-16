@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -12,6 +13,7 @@ import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../navigation/distributor_navigator.dart';
 
 class DistributorOrdersTab extends StatefulWidget {
@@ -26,6 +28,7 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
   final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<DistributorNavigator>();
 
+  OrderType _selectedOrderType = OrderType.carpenter;
   OrderStatus? _selectedStatus;
   List<OrderModel> _orders = const [];
   int _activeManufacturerCount = 0;
@@ -70,6 +73,7 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
       final orderFuture = _orderRepo.getOrdersForDistributor(
         business.id,
         status: _selectedStatus,
+        orderType: _selectedOrderType,
         page: nextPage,
       );
       final countFuture = reset
@@ -100,19 +104,37 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
     }
   }
 
-  Future<void> _createOrderOnBehalf() async {
+  Future<void> _createOrder() async {
+    final isDistOrder = _selectedOrderType == OrderType.distributor;
+    final allowed = await ensureKycVerifiedOrPrompt(
+      context,
+      actionDescription: isDistOrder
+          ? 'place orders to Manufacturers'
+          : 'place orders for Carpenters',
+    );
+    if (!allowed || !mounted) return;
     final business = context.read<AuthBloc>().state.primaryBusiness;
     if (business == null) return;
-    final res = await _navigator.openCreateOrderForCarpenter(
-      context,
-      distributorBusinessId: business.id,
-    );
+    final res = isDistOrder
+        ? await _navigator.openCreateDistributorOrder(
+            context,
+            distributorBusinessId: business.id,
+          )
+        : await _navigator.openCreateOrderForCarpenter(
+            context,
+            distributorBusinessId: business.id,
+          );
     if (res?.created == true && mounted) {
       _load(reset: true);
     }
   }
 
   Future<void> _updateStatus(OrderModel order, OrderStatus newStatus) async {
+    final allowed = await ensureKycVerifiedOrPrompt(
+      context,
+      actionDescription: 'update order statuses',
+    );
+    if (!allowed || !mounted) return;
     if (newStatus == OrderStatus.completed) {
       await _showCompleteOrderDialog(order);
       return;
@@ -242,12 +264,44 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createOrderOnBehalf,
+        onPressed: _createOrder,
         icon: const Icon(Icons.add_shopping_cart),
-        label: const Text('Order for Carpenter'),
+        label: Text(
+          _selectedOrderType == OrderType.distributor
+              ? 'Order from Manufacturer'
+              : 'Order for Carpenter',
+        ),
       ),
       body: Column(
         children: [
+          const KycNudgeBanner(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<OrderType>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: OrderType.carpenter,
+                    label: Text('Carpenter Orders', maxLines: 1, softWrap: false),
+                  ),
+                  ButtonSegment(
+                    value: OrderType.distributor,
+                    label: Text('My Orders', maxLines: 1, softWrap: false),
+                  ),
+                ],
+                selected: {_selectedOrderType},
+                onSelectionChanged: (sel) {
+                  setState(() => _selectedOrderType = sel.first);
+                  _load(reset: true);
+                },
+              ),
+            ),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -372,9 +426,10 @@ class _DistributorOrderCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                'Carpenter: ${order.carpenterName ?? '-'} (${order.carpenterMobile ?? ''})',
-              ),
+              if (order.isCarpenterOrder)
+                Text(
+                  'Carpenter: ${order.carpenterName ?? '-'} (${order.carpenterMobile ?? ''})',
+                ),
               if (showManufacturer)
                 Text(
                   'Manufacturer: ${order.manufacturerName ?? '-'}',
@@ -383,15 +438,12 @@ class _DistributorOrderCard extends StatelessWidget {
               const Divider(height: 18),
               ...order.items.map(
                 (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     children: [
                       Expanded(child: Text(item.productName ?? 'Product')),
-                      Text(
-                        'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
-                        '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                      const SizedBox(width: 10),
+                      OrderItemQtyLabel(item: item),
                     ],
                   ),
                 ),
@@ -421,8 +473,10 @@ class _DistributorOrderCard extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 10),
-              _buildActionRow(),
+              if (order.canRoleAct(UserType.distributor)) ...[
+                const SizedBox(height: 10),
+                _buildActionRow(),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: [

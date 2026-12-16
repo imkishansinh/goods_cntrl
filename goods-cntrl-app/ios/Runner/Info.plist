@@ -27,9 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>GoodsCntrl uses the camera to scan Business Invite QR codes and take optional profile photos.</string>
+	<string>GoodsCntrl uses the camera to scan Business Invite QR codes, take profile photos, and capture Aadhaar KYC documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>GoodsCntrl uses your photo library to choose an optional profile photo.</string>
+	<string>GoodsCntrl uses your photo library to choose profile photos and upload Aadhaar KYC documents.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>

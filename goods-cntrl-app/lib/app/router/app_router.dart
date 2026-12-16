@@ -18,6 +18,8 @@ import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/view/distributor_carpenters_tab.dart';
 import '../../features/distributor/view/distributor_orders_tab.dart';
 import '../../features/distributor/view/distributor_payments_tab.dart';
+import '../../features/kyc/launcher/kyc_launcher.dart';
+import '../../features/kyc/view/kyc_upload_page.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
@@ -187,6 +189,12 @@ GoRouter createAppRouter(AuthBloc authBloc) {
         path: OrderDetailLauncher.routePath,
         builder: (_, state) => OrderDetailPage(
           args: state.extra as OrderDetailArgs,
+        ),
+      ),
+      GoRoute(
+        path: KycLauncher.routePath,
+        builder: (_, state) => KycUploadPage(
+          args: (state.extra as KycArgs?) ?? const KycArgs(),
         ),
       ),
 

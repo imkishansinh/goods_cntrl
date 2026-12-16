@@ -37,6 +37,15 @@ class BusinessRepository {
         approvedByUserId: approvedByUserId,
       );
 
+  Future<void> updateBusinessKycPolicy({
+    required String businessId,
+    required KycPolicy policy,
+  }) =>
+      _service.updateBusinessKycPolicy(
+        businessId: businessId,
+        policy: policy,
+      );
+
   Future<PaginatedResult<NetworkMemberItem>> getNetworkMembersForManufacturer({
     required String manufacturerBusinessId,
     required bool includeDistributors,

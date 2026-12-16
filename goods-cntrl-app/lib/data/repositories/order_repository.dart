@@ -16,12 +16,14 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForManufacturer(
     String manufacturerBusinessId, {
     OrderStatus? status,
+    OrderType? orderType,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
   }) async {
     final rows = await _service.fetchOrdersForManufacturer(
       manufacturerBusinessId,
       status: status,
+      orderType: orderType,
       page: page,
       pageSize: pageSize,
     );
@@ -35,6 +37,7 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForDistributor(
     String distributorBusinessId, {
     OrderStatus? status,
+    OrderType? orderType,
     bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
@@ -42,6 +45,7 @@ class OrderRepository {
     final rows = await _service.fetchOrdersForDistributor(
       distributorBusinessId,
       status: status,
+      orderType: orderType,
       pendingPaymentsOnly: pendingPaymentsOnly,
       page: page,
       pageSize: pageSize,
@@ -113,6 +117,22 @@ class OrderRepository {
       guestAddress: guestAddress,
       guestPincode: guestPincode,
       guestNotes: guestNotes,
+    );
+    ordersRevision.value++;
+    return id;
+  }
+
+  Future<String> createDistributorOrder({
+    required String manufacturerBusinessId,
+    required String distributorBusinessId,
+    required List<OrderItemDraft> items,
+    String? notes,
+  }) async {
+    final id = await _service.createDistributorOrderWithItems(
+      manufacturerBusinessId: manufacturerBusinessId,
+      distributorBusinessId: distributorBusinessId,
+      items: items.map((e) => e.toRpcJson()).toList(),
+      notes: notes,
     );
     ordersRevision.value++;
     return id;

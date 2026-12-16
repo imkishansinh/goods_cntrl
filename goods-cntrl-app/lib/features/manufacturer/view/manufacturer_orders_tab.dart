@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
+import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -22,6 +24,7 @@ class ManufacturerOrdersTab extends StatefulWidget {
 class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
   final _orderRepo = getIt<OrderRepository>();
   final _navigator = getIt<ManufacturerNavigator>();
+  OrderType _selectedOrderType = OrderType.distributor;
   OrderStatus? _selectedStatus;
   List<OrderModel> _orders = const [];
   int _page = 0;
@@ -33,7 +36,136 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
   @override
   void initState() {
     super.initState();
+    _orderRepo.ordersRevision.addListener(_onRevision);
     _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _orderRepo.ordersRevision.removeListener(_onRevision);
+    super.dispose();
+  }
+
+  void _onRevision() => _load(reset: true);
+
+  Future<void> _updateStatus(OrderModel order, OrderStatus newStatus) async {
+    if (!order.canRoleAct(UserType.manufacturer)) return;
+    if (newStatus == OrderStatus.completed) {
+      await _showCompleteOrderDialog(order);
+      return;
+    }
+
+    try {
+      await _orderRepo.updateOrderStatus(orderId: order.id, status: newStatus);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Order ${order.orderNumber} marked ${newStatus.label}'),
+          ),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    }
+  }
+
+  Future<void> _showCompleteOrderDialog(OrderModel order) async {
+    var paymentPending = false;
+    var dueDate = DateTime.now().add(const Duration(days: 7));
+    final notesCtrl = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Complete ${order.orderNumber}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Payment Pending?'),
+                  subtitle: const Text('Set a payment due date reminder'),
+                  value: paymentPending,
+                  onChanged: (v) => setDialogState(() => paymentPending = v),
+                ),
+                if (paymentPending) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: dueDate,
+                        firstDate:
+                            DateTime.now().subtract(const Duration(days: 30)),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => dueDate = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text(
+                      'Due Date: ${DateFormat('dd MMM yyyy').format(dueDate)}',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Payment Notes (Optional)',
+                      hintText: 'e.g. Pending ₹45,000',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Complete Order'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final paymentNotes = notesCtrl.text;
+    notesCtrl.dispose();
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await _orderRepo.updateOrderStatus(
+        orderId: order.id,
+        status: OrderStatus.completed,
+        paymentStatus:
+            paymentPending ? PaymentStatus.pending : PaymentStatus.paid,
+        paymentDueDate: paymentPending ? dueDate : null,
+        paymentNotes: paymentPending ? paymentNotes : null,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order ${order.orderNumber} completed')),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    }
   }
 
   Future<void> _load({required bool reset}) async {
@@ -56,6 +188,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
       final res = await _orderRepo.getOrdersForManufacturer(
         business.id,
         status: _selectedStatus,
+        orderType: _selectedOrderType,
         page: nextPage,
       );
       if (mounted) {
@@ -93,6 +226,41 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<OrderType>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: OrderType.distributor,
+                    label: Text(
+                      'Distributor Orders',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: OrderType.carpenter,
+                    label: Text(
+                      'Carpenter Orders',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
+                ],
+                selected: {_selectedOrderType},
+                onSelectionChanged: (sel) {
+                  setState(() => _selectedOrderType = sel.first);
+                  _load(reset: true);
+                },
+              ),
+            ),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -179,15 +347,16 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                                     'Distributor: ${order.distributorName ?? '-'}',
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
-                                  Text(
-                                    'Carpenter: ${order.carpenterName ?? '-'}'
-                                    '${order.placedOnBehalf ? ' (placed by Distributor)' : ''}',
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
+                                  if (order.isCarpenterOrder)
+                                    Text(
+                                      'Carpenter: ${order.carpenterName ?? '-'}'
+                                      '${order.placedOnBehalf ? ' (placed by Distributor)' : ''}',
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
                                   const Divider(height: 18),
                                   ...order.items.map(
                                     (item) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 4),
+                                      padding: const EdgeInsets.only(bottom: 6),
                                       child: Row(
                                         children: [
                                           Expanded(
@@ -198,13 +367,8 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                                               ),
                                             ),
                                           ),
-                                          Text(
-                                            'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
-                                            '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
+                                          const SizedBox(width: 10),
+                                          OrderItemQtyLabel(item: item),
                                         ],
                                       ),
                                     ),
@@ -244,6 +408,10 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                                       ),
                                     ),
                                   ],
+                                  if (order.canRoleAct(UserType.manufacturer)) ...[
+                                    const SizedBox(height: 10),
+                                    _buildManufacturerActionRow(order),
+                                  ],
                                   const SizedBox(height: 8),
                                   Row(
                                     children: [
@@ -279,5 +447,56 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
         ],
       ),
     );
+  }
+
+  Widget _buildManufacturerActionRow(OrderModel order) {
+    switch (order.status) {
+      case OrderStatus.ordered:
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton(
+              onPressed: () => _updateStatus(order, OrderStatus.rejected),
+              child: const Text('Reject'),
+            ),
+            OutlinedButton(
+              onPressed: () => _updateStatus(order, OrderStatus.pending),
+              child: const Text('Mark Pending'),
+            ),
+            FilledButton(
+              onPressed: () => _updateStatus(order, OrderStatus.accepted),
+              child: const Text('Accept'),
+            ),
+          ],
+        );
+      case OrderStatus.pending:
+        return Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _updateStatus(order, OrderStatus.rejected),
+                child: const Text('Reject'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => _updateStatus(order, OrderStatus.accepted),
+                child: const Text('Accept'),
+              ),
+            ),
+          ],
+        );
+      case OrderStatus.accepted:
+        return FilledButton.icon(
+          onPressed: () => _updateStatus(order, OrderStatus.completed),
+          icon: const Icon(Icons.check_circle_outline),
+          label: const Text('Complete Order'),
+        );
+      case OrderStatus.completed:
+      case OrderStatus.rejected:
+        return const SizedBox.shrink();
+    }
   }
 }

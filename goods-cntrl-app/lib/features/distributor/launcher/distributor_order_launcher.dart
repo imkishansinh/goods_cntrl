@@ -2,13 +2,19 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../domain/enums/app_enums.dart';
+
 class DistributorOrderArgs extends Equatable {
-  const DistributorOrderArgs({required this.distributorBusinessId});
+  const DistributorOrderArgs({
+    required this.distributorBusinessId,
+    this.orderType = OrderType.carpenter,
+  });
 
   final String distributorBusinessId;
+  final OrderType orderType;
 
   @override
-  List<Object?> get props => [distributorBusinessId];
+  List<Object?> get props => [distributorBusinessId, orderType];
 }
 
 class DistributorOrderResult extends Equatable {

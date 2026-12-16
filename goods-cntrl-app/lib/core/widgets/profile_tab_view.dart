@@ -9,8 +9,10 @@ import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/business_repository.dart';
 import '../../domain/enums/app_enums.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
+import '../../features/kyc/launcher/kyc_launcher.dart';
 import 'business_qr_dialog.dart';
 import 'qr_scanner_page.dart';
+import 'status_badge.dart';
 import 'user_avatar.dart';
 
 class ProfileTabView extends StatefulWidget {
@@ -24,7 +26,34 @@ class _ProfileTabViewState extends State<ProfileTabView> {
   final _authRepo = getIt<AuthRepository>();
   final _businessRepo = getIt<BusinessRepository>();
   final _qrLauncher = getIt<QrScannerLauncher>();
+  final _kycLauncher = getIt<KycLauncher>();
   bool _uploadingPhoto = false;
+  bool _updatingKycPolicy = false;
+
+  Future<void> _updateKycPolicy(String businessId, KycPolicy policy) async {
+    setState(() => _updatingKycPolicy = true);
+    try {
+      await _businessRepo.updateBusinessKycPolicy(
+        businessId: businessId,
+        policy: policy,
+      );
+      if (!mounted) return;
+      context.read<AuthBloc>().add(const AppAuthCheckRequested());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('KYC requirement updated to ${policy.label}'),
+        ),
+      );
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingKycPolicy = false);
+    }
+  }
 
   Future<void> _uploadPhoto(Uint8List bytes, String ext) async {
     setState(() => _uploadingPhoto = true);
@@ -229,6 +258,62 @@ class _ProfileTabViewState extends State<ProfileTabView> {
           ],
           if (canConnectUpstream) ...[
             const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.verified_user_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Aadhaar KYC',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        StatusBadge.kyc(authState.kycContext.kyc?.status),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      authState.kycContext.kyc != null
+                          ? 'Aadhaar: ${authState.kycContext.kyc!.maskedAadhaar}'
+                          : 'Policy: ${authState.kycContext.effectivePolicy.label}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => _kycLauncher.launch(
+                          context,
+                          KycArgs(
+                            policy: authState.kycContext.effectivePolicy,
+                            existingKyc: authState.kycContext.kyc,
+                          ),
+                        ),
+                        icon: const Icon(Icons.badge_outlined, size: 18),
+                        label: Text(
+                          authState.kycContext.kyc == null
+                              ? 'Upload Aadhaar KYC'
+                              : authState.kycContext.isVerified
+                                  ? 'View KYC Status'
+                                  : 'Update Aadhaar KYC',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _connectAnotherBusiness,
               icon: const Icon(Icons.add_link),
@@ -236,6 +321,86 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                 profile.userType == UserType.distributor
                     ? 'Connect Another Manufacturer'
                     : 'Connect Another Distributor',
+              ),
+            ),
+          ],
+          if (profile.userType == UserType.manufacturer && business != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.verified_user_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'KYC Requirement',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      switch (business.kycPolicy) {
+                        KycPolicy.disabled =>
+                          'Off: Aadhaar KYC is not requested for Distributors & Carpenters.',
+                        KycPolicy.optional =>
+                          'Optional: Distributors & Carpenters are nudged to upload Aadhaar, but can use all actions without waiting.',
+                        KycPolicy.mandatory =>
+                          'Mandatory: Distributors & Carpenters must upload Aadhaar and be manually verified by you before performing actions.',
+                      },
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<KycPolicy>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          padding: WidgetStatePropertyAll(
+                            EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          ),
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: KycPolicy.disabled,
+                            label: Text('Off', maxLines: 1, softWrap: false),
+                          ),
+                          ButtonSegment(
+                            value: KycPolicy.optional,
+                            label: Text(
+                              'Optional',
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: KycPolicy.mandatory,
+                            label: Text(
+                              'Mandatory',
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
+                        ],
+                        selected: {business.kycPolicy},
+                        onSelectionChanged: _updatingKycPolicy
+                            ? null
+                            : (sel) => _updateKycPolicy(business.id, sel.first),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

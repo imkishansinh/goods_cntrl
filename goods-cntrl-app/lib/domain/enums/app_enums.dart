@@ -123,6 +123,20 @@ enum OrderStatus {
       );
 }
 
+enum OrderType {
+  carpenter('CARPENTER', 'Carpenter Order'),
+  distributor('DISTRIBUTOR', 'Distributor Order');
+
+  const OrderType(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static OrderType fromDb(String value) => OrderType.values.firstWhere(
+        (e) => e.dbValue == value,
+        orElse: () => OrderType.carpenter,
+      );
+}
+
 enum PaymentStatus {
   notApplicable('NOT_APPLICABLE', 'N/A'),
   pending('PENDING', 'Payment Pending'),
@@ -135,5 +149,50 @@ enum PaymentStatus {
   static PaymentStatus fromDb(String value) => PaymentStatus.values.firstWhere(
         (e) => e.dbValue == value,
         orElse: () => PaymentStatus.notApplicable,
+      );
+}
+
+enum KycPolicy {
+  disabled('DISABLED', 'Disabled'),
+  optional('OPTIONAL', 'Optional'),
+  mandatory('MANDATORY', 'Mandatory');
+
+  const KycPolicy(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static KycPolicy fromDb(String value) => KycPolicy.values.firstWhere(
+        (e) => e.dbValue == value,
+        orElse: () => KycPolicy.optional,
+      );
+}
+
+enum KycDocumentType {
+  aadhaarImage('AADHAAR_IMAGE', 'Aadhaar Photo (Front & Back)'),
+  aadhaarPdf('AADHAAR_PDF', 'Aadhaar PDF');
+
+  const KycDocumentType(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static KycDocumentType fromDb(String value) =>
+      KycDocumentType.values.firstWhere(
+        (e) => e.dbValue == value,
+        orElse: () => KycDocumentType.aadhaarImage,
+      );
+}
+
+enum KycStatus {
+  submitted('SUBMITTED', 'Pending Verification'),
+  verified('VERIFIED', 'Verified'),
+  rejected('REJECTED', 'Rejected');
+
+  const KycStatus(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static KycStatus fromDb(String value) => KycStatus.values.firstWhere(
+        (e) => e.dbValue == value,
+        orElse: () => KycStatus.submitted,
       );
 }

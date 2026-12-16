@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -234,7 +235,7 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
                                     ...order.items.map(
                                       (item) => Padding(
                                         padding:
-                                            const EdgeInsets.only(bottom: 4),
+                                            const EdgeInsets.only(bottom: 6),
                                         child: Row(
                                           children: [
                                             Expanded(
@@ -242,13 +243,8 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
                                                 item.productName ?? 'Product',
                                               ),
                                             ),
-                                            Text(
-                                              'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
-                                              '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
+                                            const SizedBox(width: 10),
+                                            OrderItemQtyLabel(item: item),
                                           ],
                                         ),
                                       ),

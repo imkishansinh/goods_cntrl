@@ -14,6 +14,7 @@ import '../../../data/repositories/business_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../kyc/view/widgets/aadhaar_upload_form.dart';
 import '../launcher/onboarding_launcher.dart';
 import '../navigation/onboarding_navigator.dart';
 
@@ -36,6 +37,7 @@ class _OnboardingFlowState extends Equatable {
     this.businessName,
     this.businessAddress,
     this.businessPincode,
+    this.accountCreated = false,
   });
 
   final _OnboardingRoleChoice? role;
@@ -53,6 +55,13 @@ class _OnboardingFlowState extends Equatable {
   final String? businessName;
   final String? businessAddress;
   final String? businessPincode;
+  final bool accountCreated;
+
+  bool get shouldShowKycStep =>
+      (role == _OnboardingRoleChoice.distributor ||
+          role == _OnboardingRoleChoice.carpenter) &&
+      (validatedInvite?.effectiveKycPolicy ?? KycPolicy.optional) !=
+          KycPolicy.disabled;
 
   bool get hasPersonalDetails =>
       firstName != null &&
@@ -78,6 +87,7 @@ class _OnboardingFlowState extends Equatable {
     String? businessName,
     String? businessAddress,
     String? businessPincode,
+    bool? accountCreated,
   }) {
     return _OnboardingFlowState(
       role: role ?? this.role,
@@ -95,6 +105,7 @@ class _OnboardingFlowState extends Equatable {
       businessName: businessName ?? this.businessName,
       businessAddress: businessAddress ?? this.businessAddress,
       businessPincode: businessPincode ?? this.businessPincode,
+      accountCreated: accountCreated ?? this.accountCreated,
     );
   }
 
@@ -115,6 +126,7 @@ class _OnboardingFlowState extends Equatable {
         businessName,
         businessAddress,
         businessPincode,
+        accountCreated,
       ];
 }
 
@@ -150,6 +162,10 @@ class OnboardingFlowPage extends StatelessWidget {
                   state.role == _OnboardingRoleChoice.distributor))
             MaterialPage(
               child: _BusinessDetailsStep(flowState: state),
+            ),
+          if (state.accountCreated && state.shouldShowKycStep)
+            MaterialPage(
+              child: _KycOnboardingStep(flowState: state),
             ),
         ];
       },
@@ -435,19 +451,36 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
           photoUrl: photoUrl,
         );
         if (mounted) {
-          context.flow<_OnboardingFlowState>().complete(
-                (s) => s.copyWith(
-                  firstName: _firstCtrl.text,
-                  lastName: _lastCtrl.text,
-                  nickName: _nickCtrl.text,
-                  gender: _gender,
-                  mobile: _mobileCtrl.text,
-                  address: _addressCtrl.text,
-                  pincode: _pincodeCtrl.text,
-                  photoBytes: _photoBytes,
-                  photoExt: _photoExt,
-                ),
-              );
+          if (widget.flowState.shouldShowKycStep) {
+            context.flow<_OnboardingFlowState>().update(
+                  (s) => s.copyWith(
+                    firstName: _firstCtrl.text,
+                    lastName: _lastCtrl.text,
+                    nickName: _nickCtrl.text,
+                    gender: _gender,
+                    mobile: _mobileCtrl.text,
+                    address: _addressCtrl.text,
+                    pincode: _pincodeCtrl.text,
+                    photoBytes: _photoBytes,
+                    photoExt: _photoExt,
+                    accountCreated: true,
+                  ),
+                );
+          } else {
+            context.flow<_OnboardingFlowState>().complete(
+                  (s) => s.copyWith(
+                    firstName: _firstCtrl.text,
+                    lastName: _lastCtrl.text,
+                    nickName: _nickCtrl.text,
+                    gender: _gender,
+                    mobile: _mobileCtrl.text,
+                    address: _addressCtrl.text,
+                    pincode: _pincodeCtrl.text,
+                    photoBytes: _photoBytes,
+                    photoExt: _photoExt,
+                  ),
+                );
+          }
         }
       } on AppFailure catch (e) {
         if (mounted) {
@@ -692,13 +725,24 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
       }
 
       if (mounted) {
-        context.flow<_OnboardingFlowState>().complete(
-              (cur) => cur.copyWith(
-                businessName: _businessNameCtrl.text,
-                businessAddress: _businessAddressCtrl.text,
-                businessPincode: _businessPincodeCtrl.text,
-              ),
-            );
+        if (s.shouldShowKycStep) {
+          context.flow<_OnboardingFlowState>().update(
+                (cur) => cur.copyWith(
+                  businessName: _businessNameCtrl.text,
+                  businessAddress: _businessAddressCtrl.text,
+                  businessPincode: _businessPincodeCtrl.text,
+                  accountCreated: true,
+                ),
+              );
+        } else {
+          context.flow<_OnboardingFlowState>().complete(
+                (cur) => cur.copyWith(
+                  businessName: _businessNameCtrl.text,
+                  businessAddress: _businessAddressCtrl.text,
+                  businessPincode: _businessPincodeCtrl.text,
+                ),
+              );
+        }
       }
     } on AppFailure catch (e) {
       if (mounted) {
@@ -773,6 +817,71 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Text('Submit for Approval'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KycOnboardingStep extends StatelessWidget {
+  const _KycOnboardingStep({required this.flowState});
+
+  final _OnboardingFlowState flowState;
+
+  void _finish(BuildContext context) {
+    context.flow<_OnboardingFlowState>().complete((cur) => cur);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final policy =
+        flowState.validatedInvite?.effectiveKycPolicy ?? KycPolicy.optional;
+    final isMandatory = policy == KycPolicy.mandatory;
+    final theme = Theme.of(context);
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: const Text('Aadhaar KYC'),
+          actions: [
+            TextButton(
+              onPressed: () => _finish(context),
+              child: const Text('Skip'),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(
+              isMandatory
+                  ? 'Verify your identity (Required by Manufacturer)'
+                  : 'Verify your identity (Optional)',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              isMandatory
+                  ? 'You can skip this step now and explore the app, but your Manufacturer must verify your Aadhaar KYC before you can place or manage orders.'
+                  : 'Upload your Aadhaar card now or skip and complete it later from the Home screen or Profile.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            AadhaarUploadForm(
+              submitLabel: 'Submit KYC & Continue',
+              secondaryAction: OutlinedButton(
+                onPressed: () => _finish(context),
+                child: const Text('Skip for now'),
+              ),
+              onSubmitted: () => _finish(context),
             ),
           ],
         ),

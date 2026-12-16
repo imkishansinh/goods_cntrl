@@ -9,8 +9,10 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../navigation/distributor_navigator.dart';
 
 class DistributorPaymentsTab extends StatefulWidget {
@@ -65,6 +67,7 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
       final nextPage = reset ? 0 : _page + 1;
       final res = await _orderRepo.getOrdersForDistributor(
         business.id,
+        orderType: OrderType.carpenter,
         pendingPaymentsOnly: true,
         page: nextPage,
       );
@@ -88,6 +91,11 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
   }
 
   Future<void> _markPaid(OrderModel order) async {
+    final allowed = await ensureKycVerifiedOrPrompt(
+      context,
+      actionDescription: 'mark payments as paid',
+    );
+    if (!allowed || !mounted) return;
     try {
       await _orderRepo.markPaymentPaid(order.id);
       if (mounted) {

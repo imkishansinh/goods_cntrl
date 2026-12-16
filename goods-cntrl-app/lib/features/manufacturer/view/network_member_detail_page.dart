@@ -9,8 +9,10 @@ import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
+import '../../../data/repositories/kyc_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
+import '../../../domain/models/kyc.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../launcher/network_member_detail_launcher.dart';
 import '../navigation/manufacturer_navigator.dart';
@@ -28,16 +30,128 @@ class NetworkMemberDetailPage extends StatefulWidget {
 class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   final _businessRepo = getIt<BusinessRepository>();
   final _authRepo = getIt<AuthRepository>();
+  final _kycRepo = getIt<KycRepository>();
   final _navigator = getIt<ManufacturerNavigator>();
 
   late NetworkMemberItem _member;
   bool _changed = false;
   bool _updatingStatus = false;
 
+  UserKycModel? _kyc;
+  bool _loadingKyc = true;
+  bool _reviewingKyc = false;
+  bool _showFullAadhaar = false;
+  String? _frontSignedUrl;
+  String? _backSignedUrl;
+  String? _pdfSignedUrl;
+
   @override
   void initState() {
     super.initState();
     _member = widget.args.member;
+    _loadKyc();
+  }
+
+  Future<void> _loadKyc() async {
+    setState(() => _loadingKyc = true);
+    try {
+      final kyc = await _kycRepo.getUserKyc(_member.profile.id);
+      String? frontUrl;
+      String? backUrl;
+      String? pdfUrl;
+      if (kyc != null) {
+        if (kyc.frontStoragePath != null) {
+          frontUrl = await _kycRepo.createSignedDocumentUrl(
+            kyc.frontStoragePath!,
+          );
+        }
+        if (kyc.backStoragePath != null) {
+          backUrl = await _kycRepo.createSignedDocumentUrl(
+            kyc.backStoragePath!,
+          );
+        }
+        if (kyc.pdfStoragePath != null) {
+          pdfUrl = await _kycRepo.createSignedDocumentUrl(
+            kyc.pdfStoragePath!,
+          );
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _kyc = kyc;
+          _frontSignedUrl = frontUrl;
+          _backSignedUrl = backUrl;
+          _pdfSignedUrl = pdfUrl;
+        });
+      }
+    } catch (_) {
+      // Keep null KYC if fetch fails
+    } finally {
+      if (mounted) setState(() => _loadingKyc = false);
+    }
+  }
+
+  Future<void> _reviewKyc(KycStatus decision) async {
+    String? reason;
+    if (decision == KycStatus.rejected) {
+      final ctrl = TextEditingController();
+      reason = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Reject KYC'),
+          content: TextField(
+            controller: ctrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Rejection Reason',
+              hintText: 'e.g. Blurry Aadhaar photo, please re-upload',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+              child: const Text('Reject'),
+            ),
+          ],
+        ),
+      );
+      ctrl.dispose();
+      if (reason == null || !mounted) return;
+    }
+
+    setState(() => _reviewingKyc = true);
+    try {
+      await _kycRepo.reviewUserKyc(
+        userId: _member.profile.id,
+        status: decision,
+        rejectionReason: reason,
+      );
+      _changed = true;
+      await _loadKyc();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              decision == KycStatus.verified
+                  ? 'KYC marked as Verified'
+                  : 'KYC rejected — user notified to re-upload',
+            ),
+          ),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _reviewingKyc = false);
+    }
   }
 
   Future<void> _editUser() async {
@@ -317,6 +431,8 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                 ),
               ),
             ],
+            const SizedBox(height: 12),
+            _buildKycCard(theme),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: _editUser,
@@ -326,6 +442,187 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildKycCard(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.verified_user_outlined, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Aadhaar KYC',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+                StatusBadge.kyc(_kyc?.status),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (_loadingKyc)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_kyc == null)
+              Text(
+                'This member has not submitted Aadhaar KYC yet.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Aadhaar: ${_showFullAadhaar ? _kyc!.formattedAadhaar : _kyc!.maskedAadhaar}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: _showFullAadhaar ? 'Mask number' : 'Show full number',
+                    icon: Icon(
+                      _showFullAadhaar
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showFullAadhaar = !_showFullAadhaar),
+                  ),
+                ],
+              ),
+              Text(
+                'Type: ${_kyc!.documentType.label}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (_kyc!.documentType == KycDocumentType.aadhaarImage) ...[
+                Row(
+                  children: [
+                    if (_frontSignedUrl != null)
+                      Expanded(
+                        child: _KycDocPreviewTile(
+                          label: 'Front',
+                          url: _frontSignedUrl!,
+                        ),
+                      ),
+                    if (_frontSignedUrl != null && _backSignedUrl != null)
+                      const SizedBox(width: 10),
+                    if (_backSignedUrl != null)
+                      Expanded(
+                        child: _KycDocPreviewTile(
+                          label: 'Back',
+                          url: _backSignedUrl!,
+                        ),
+                      ),
+                  ],
+                ),
+              ] else if (_pdfSignedUrl != null) ...[
+                OutlinedButton.icon(
+                  onPressed: () => launchExternalUrl(context, _pdfSignedUrl!),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Open Aadhaar PDF'),
+                ),
+              ],
+              if (_kyc!.status == KycStatus.rejected &&
+                  _kyc!.rejectionReason != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Rejection Reason: ${_kyc!.rejectionReason}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.error,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (_kyc!.status != KycStatus.rejected)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _reviewingKyc
+                            ? null
+                            : () => _reviewKyc(KycStatus.rejected),
+                        icon: const Icon(Icons.cancel_outlined),
+                        label: const Text('Reject'),
+                      ),
+                    ),
+                  if (_kyc!.status != KycStatus.rejected &&
+                      _kyc!.status != KycStatus.verified)
+                    const SizedBox(width: 10),
+                  if (_kyc!.status != KycStatus.verified)
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _reviewingKyc
+                            ? null
+                            : () => _reviewKyc(KycStatus.verified),
+                        icon: const Icon(Icons.verified_outlined),
+                        label: const Text('Verify KYC'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KycDocPreviewTile extends StatelessWidget {
+  const _KycDocPreviewTile({required this.label, required this.url});
+
+  final String label;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+        const SizedBox(height: 4),
+        InkWell(
+          onTap: () => launchExternalUrl(context, url),
+          borderRadius: BorderRadius.circular(8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.broken_image_outlined),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

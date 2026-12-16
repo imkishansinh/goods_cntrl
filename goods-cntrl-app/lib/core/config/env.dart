@@ -13,4 +13,9 @@ abstract final class Env {
     'INVITE_BASE_URL',
     defaultValue: 'https://goodsctrl.com/invite',
   );
+
+  static const String kycConsentUrl = String.fromEnvironment(
+    'KYC_CONSENT_URL',
+    defaultValue: 'https://goodsctrl.com/kyc-privacy',
+  );
 }

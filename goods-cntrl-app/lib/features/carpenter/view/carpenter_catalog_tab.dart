@@ -10,6 +10,7 @@ import '../../../core/widgets/paginated_list_view.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../navigation/carpenter_navigator.dart';
 
 class CarpenterCatalogTab extends StatefulWidget {
@@ -93,6 +94,11 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
   }
 
   Future<void> _startOrder([Product? initialProduct]) async {
+    final allowed = await ensureKycVerifiedOrPrompt(
+      context,
+      actionDescription: 'place orders',
+    );
+    if (!allowed || !mounted) return;
     final userId = context.read<AuthBloc>().state.profile?.id;
     if (userId == null) return;
     final res = await _navigator.openCreateOrder(
@@ -119,6 +125,7 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
       ),
       body: Column(
         children: [
+          const KycNudgeBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(

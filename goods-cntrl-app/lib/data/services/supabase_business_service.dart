@@ -67,6 +67,21 @@ class SupabaseBusinessService {
     }
   }
 
+  /// For Manufacturer Owner: update KYC policy for connected Distributors & Carpenters.
+  Future<void> updateBusinessKycPolicy({
+    required String businessId,
+    required KycPolicy policy,
+  }) async {
+    try {
+      await _client
+          .from('businesses')
+          .update({'kyc_policy': policy.dbValue})
+          .eq('id', businessId);
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
   /// For Manufacturer: server-side filtered & paginated Network members RPC.
   Future<List<Map<String, dynamic>>> fetchManufacturerNetworkMembers({
     required String manufacturerBusinessId,

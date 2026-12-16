@@ -4,10 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/widgets/qr_scanner_page.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/business_repository.dart';
+import '../../data/repositories/kyc_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/product_repository.dart';
 import '../../data/services/supabase_auth_service.dart';
 import '../../data/services/supabase_business_service.dart';
+import '../../data/services/supabase_kyc_service.dart';
 import '../../data/services/supabase_order_service.dart';
 import '../../data/services/supabase_product_service.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
@@ -16,6 +18,7 @@ import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
 import '../../features/carpenter/navigation/carpenter_navigator.dart';
 import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/navigation/distributor_navigator.dart';
+import '../../features/kyc/launcher/kyc_launcher.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
@@ -45,6 +48,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<SupabaseOrderService>(
     () => SupabaseOrderService(getIt<SupabaseClient>()),
   );
+  getIt.registerLazySingleton<SupabaseKycService>(
+    () => SupabaseKycService(getIt<SupabaseClient>()),
+  );
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(
@@ -58,6 +64,9 @@ void setupDependencies() {
   );
   getIt.registerLazySingleton<OrderRepository>(
     () => OrderRepository(getIt<SupabaseOrderService>()),
+  );
+  getIt.registerLazySingleton<KycRepository>(
+    () => KycRepository(getIt<SupabaseKycService>()),
   );
 
   // Launchers (sole entry points for flows)
@@ -73,6 +82,7 @@ void setupDependencies() {
   );
   getIt.registerLazySingleton<CarpenterOrderLauncher>(CarpenterOrderLauncher.new);
   getIt.registerLazySingleton<OrderDetailLauncher>(OrderDetailLauncher.new);
+  getIt.registerLazySingleton<KycLauncher>(KycLauncher.new);
 
   // Feature Navigators
   getIt.registerLazySingleton<AuthNavigator>(
@@ -110,6 +120,7 @@ void setupDependencies() {
     () => AuthBloc(
       authRepository: getIt<AuthRepository>(),
       businessRepository: getIt<BusinessRepository>(),
+      kycRepository: getIt<KycRepository>(),
     )..add(const AppAuthCheckRequested()),
   );
 }

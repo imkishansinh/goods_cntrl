@@ -19,7 +19,23 @@ class DistributorNavigator {
   }) {
     return _orderLauncher.launch(
       context,
-      DistributorOrderArgs(distributorBusinessId: distributorBusinessId),
+      DistributorOrderArgs(
+        distributorBusinessId: distributorBusinessId,
+        orderType: OrderType.carpenter,
+      ),
+    );
+  }
+
+  Future<DistributorOrderResult?> openCreateDistributorOrder(
+    BuildContext context, {
+    required String distributorBusinessId,
+  }) {
+    return _orderLauncher.launch(
+      context,
+      DistributorOrderArgs(
+        distributorBusinessId: distributorBusinessId,
+        orderType: OrderType.distributor,
+      ),
     );
   }
 

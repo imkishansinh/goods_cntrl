@@ -21,8 +21,17 @@ Checklist of every place to update once you purchase and connect your custom dom
 ## 2. Flutter App Code
 - [ ] **`goods-cntrl-app/lib/core/config/env.dart`**:
   - Update `inviteBaseUrl` default value to `https://<your-domain>/invite` (currently `https://goodsctrl.com/invite`).
+  - Update `kycConsentUrl` default value to `https://<your-domain>/kyc-privacy` (currently `https://goodsctrl.com/kyc-privacy`).
 - [ ] **`goods-cntrl-app/lib/data/services/supabase_auth_service.dart`**:
   - Review `emailRedirectTo` in `signUpWithEmail` (`goodsctrl://login-callback` works for mobile; update to `https://<your-domain>/login-callback` if you want Universal Links / App Links to handle email confirmation).
+
+---
+
+## 2b. KYC Privacy & Consent Policy Webpage
+- [ ] Publish a public webpage at `https://<your-domain>/kyc-privacy` explaining:
+  - Why GoodsCntrl collects Aadhaar details (identity verification for Manufacturers).
+  - How documents are stored (private encrypted storage, accessible only to the user and connected active Manufacturer(s)).
+  - How users can request updates or deletion of their KYC records.
 
 ---
 

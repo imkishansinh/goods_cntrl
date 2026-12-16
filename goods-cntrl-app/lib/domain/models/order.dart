@@ -62,6 +62,14 @@ class OrderItemModel extends Equatable {
   final String? productUnit;
   final String? unitNote;
 
+  String get formattedQuantity {
+    if (quantity % 1 == 0) return quantity.toInt().toString();
+    return quantity
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
     final productMap = json['products'] as Map<String, dynamic>?;
     return OrderItemModel(
@@ -191,11 +199,12 @@ class OrderModel extends Equatable {
     required this.orderNumber,
     required this.manufacturerBusinessId,
     required this.distributorBusinessId,
-    required this.carpenterUserId,
     required this.placedByUserId,
     required this.status,
     required this.paymentStatus,
     required this.createdAt,
+    this.orderType = OrderType.carpenter,
+    this.carpenterUserId,
     this.paymentDueDate,
     this.paymentNotes,
     this.notes,
@@ -209,9 +218,10 @@ class OrderModel extends Equatable {
 
   final String id;
   final String orderNumber;
+  final OrderType orderType;
   final String manufacturerBusinessId;
   final String distributorBusinessId;
-  final String carpenterUserId;
+  final String? carpenterUserId;
   final String placedByUserId;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
@@ -228,7 +238,23 @@ class OrderModel extends Equatable {
   /// Only populated for Manufacturer and Carpenter queries (RLS blocks Distributors).
   final GuestModel? guest;
 
-  bool get placedOnBehalf => placedByUserId != carpenterUserId;
+  bool get isCarpenterOrder => orderType == OrderType.carpenter;
+  bool get isDistributorOrder => orderType == OrderType.distributor;
+
+  bool get placedOnBehalf =>
+      isCarpenterOrder &&
+      carpenterUserId != null &&
+      placedByUserId != carpenterUserId;
+
+  /// Enforces role action mapping:
+  /// - Carpenter orders (ORD-C-) are actionable by Distributor only.
+  /// - Distributor orders (ORD-D-) are actionable by Manufacturer only.
+  bool canRoleAct(UserType role) {
+    return switch (orderType) {
+      OrderType.carpenter => role == UserType.distributor,
+      OrderType.distributor => role == UserType.manufacturer,
+    };
+  }
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     final rawItems = json['order_items'] as List<dynamic>? ?? const [];
@@ -254,9 +280,10 @@ class OrderModel extends Equatable {
     return OrderModel(
       id: json['id'] as String,
       orderNumber: json['order_number'] as String? ?? '',
+      orderType: OrderType.fromDb(json['order_type'] as String? ?? 'CARPENTER'),
       manufacturerBusinessId: json['manufacturer_business_id'] as String,
       distributorBusinessId: json['distributor_business_id'] as String,
-      carpenterUserId: json['carpenter_user_id'] as String,
+      carpenterUserId: json['carpenter_user_id'] as String?,
       placedByUserId: json['placed_by_user_id'] as String,
       status: OrderStatus.fromDb(json['status'] as String? ?? 'ORDERED'),
       paymentStatus: PaymentStatus.fromDb(json['payment_status'] as String? ?? 'NOT_APPLICABLE'),
@@ -281,6 +308,7 @@ class OrderModel extends Equatable {
   List<Object?> get props => [
         id,
         orderNumber,
+        orderType,
         manufacturerBusinessId,
         distributorBusinessId,
         carpenterUserId,

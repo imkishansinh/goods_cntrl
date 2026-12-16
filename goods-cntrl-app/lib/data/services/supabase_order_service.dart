@@ -29,6 +29,7 @@ class SupabaseOrderService {
   Future<List<Map<String, dynamic>>> fetchOrdersForManufacturer(
     String manufacturerBusinessId, {
     OrderStatus? status,
+    OrderType? orderType,
     int page = 0,
     int pageSize = 20,
   }) async {
@@ -37,6 +38,9 @@ class SupabaseOrderService {
           .from('orders')
           .select(_selectWithGuest)
           .eq('manufacturer_business_id', manufacturerBusinessId);
+      if (orderType != null) {
+        query = query.eq('order_type', orderType.dbValue);
+      }
       if (status != null) {
         query = query.eq('status', status.dbValue);
       }
@@ -54,6 +58,7 @@ class SupabaseOrderService {
   Future<List<Map<String, dynamic>>> fetchOrdersForDistributor(
     String distributorBusinessId, {
     OrderStatus? status,
+    OrderType? orderType,
     bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = 20,
@@ -63,6 +68,9 @@ class SupabaseOrderService {
           .from('orders')
           .select(_selectWithoutGuest)
           .eq('distributor_business_id', distributorBusinessId);
+      if (orderType != null) {
+        query = query.eq('order_type', orderType.dbValue);
+      }
       if (status != null) {
         query = query.eq('status', status.dbValue);
       }
@@ -164,6 +172,28 @@ class SupabaseOrderService {
           'p_guest_address': guestAddress,
           'p_guest_pincode': guestPincode,
           'p_guest_notes': guestNotes,
+        },
+      );
+      return res as String;
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
+  Future<String> createDistributorOrderWithItems({
+    required String manufacturerBusinessId,
+    required String distributorBusinessId,
+    required List<Map<String, dynamic>> items,
+    String? notes,
+  }) async {
+    try {
+      final res = await _client.rpc(
+        'create_distributor_order_with_items',
+        params: {
+          'p_manufacturer_business_id': manufacturerBusinessId,
+          'p_distributor_business_id': distributorBusinessId,
+          'p_items': items,
+          'p_notes': notes,
         },
       );
       return res as String;

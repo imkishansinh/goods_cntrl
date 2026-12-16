@@ -54,6 +54,18 @@ class StatusBadge extends StatelessWidget {
     return StatusBadge(label: bucket.label, color: color);
   }
 
+  factory StatusBadge.kyc(KycStatus? status) {
+    if (status == null) {
+      return const StatusBadge(label: 'Not Submitted', color: Colors.grey);
+    }
+    final color = switch (status) {
+      KycStatus.submitted => Colors.orange,
+      KycStatus.verified => Colors.green,
+      KycStatus.rejected => Colors.red,
+    };
+    return StatusBadge(label: status.label, color: color);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
