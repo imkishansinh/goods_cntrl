@@ -108,6 +108,36 @@ class SupabaseOrderService {
     }
   }
 
+  Future<Map<String, dynamic>?> fetchOrderById(
+    String orderId, {
+    required bool includeGuest,
+  }) async {
+    try {
+      final res = await _client
+          .from('orders')
+          .select(includeGuest ? _selectWithGuest : _selectWithoutGuest)
+          .eq('id', orderId)
+          .maybeSingle();
+      return res;
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrderStatusHistory(
+    String orderId,
+  ) async {
+    try {
+      final res = await _client.rpc(
+        'get_order_status_history',
+        params: {'p_order_id': orderId},
+      );
+      return List<Map<String, dynamic>>.from(res as List);
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
   Future<String> createOrderWithItems({
     required String manufacturerBusinessId,
     required String distributorBusinessId,

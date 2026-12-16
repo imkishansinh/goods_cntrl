@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/business_qr_dialog.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
+import '../../../domain/models/order.dart';
+import '../../orders/launcher/order_detail_launcher.dart';
 import '../launcher/distributor_order_launcher.dart';
 
 class DistributorNavigator {
-  DistributorNavigator(this._orderLauncher);
+  DistributorNavigator(this._orderLauncher, this._orderDetailLauncher);
 
   final DistributorOrderLauncher _orderLauncher;
+  final OrderDetailLauncher _orderDetailLauncher;
 
   Future<DistributorOrderResult?> openCreateOrderForCarpenter(
     BuildContext context, {
@@ -16,6 +20,16 @@ class DistributorNavigator {
     return _orderLauncher.launch(
       context,
       DistributorOrderArgs(distributorBusinessId: distributorBusinessId),
+    );
+  }
+
+  Future<OrderDetailResult?> openOrderDetail(
+    BuildContext context, {
+    required OrderModel order,
+  }) {
+    return _orderDetailLauncher.launch(
+      context,
+      OrderDetailArgs(order: order, viewerRole: UserType.distributor),
     );
   }
 

@@ -202,4 +202,33 @@ class BusinessRepository {
     final rows = await _service.fetchConnectedDistributorsForCarpenter(carpenterUserId);
     return rows.map(Business.fromJson).toList();
   }
+
+  Future<int> getActiveManufacturerCountForDistributor(
+    String distributorBusinessId,
+  ) async {
+    final connections = await getManufacturerConnectionsForDistributor(
+      distributorBusinessId,
+    );
+    return connections
+        .where((c) => c.status == AccessStatus.active)
+        .map((c) => c.manufacturerBusinessId)
+        .toSet()
+        .length;
+  }
+
+  Future<({int distributorCount, int manufacturerCount})>
+      getSubscriptionCountsForCarpenter(
+    String carpenterUserId,
+  ) async {
+    final distributors = await getConnectedDistributorsForCarpenter(
+      carpenterUserId,
+    );
+    final distIds = distributors.map((d) => d.id).toList();
+    final manufacturerIds = await _service
+        .fetchActiveManufacturerIdsForDistributors(distIds);
+    return (
+      distributorCount: distIds.toSet().length,
+      manufacturerCount: manufacturerIds.length,
+    );
+  }
 }

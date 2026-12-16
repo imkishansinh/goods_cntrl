@@ -10,6 +10,7 @@ import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../navigation/manufacturer_navigator.dart';
 
 class ManufacturerOrdersTab extends StatefulWidget {
   const ManufacturerOrdersTab({super.key});
@@ -20,6 +21,7 @@ class ManufacturerOrdersTab extends StatefulWidget {
 
 class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
   final _orderRepo = getIt<OrderRepository>();
+  final _navigator = getIt<ManufacturerNavigator>();
   OrderStatus? _selectedStatus;
   List<OrderModel> _orders = const [];
   int _page = 0;
@@ -147,108 +149,128 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                               'Orders submitted for your products will appear here.',
                         ),
                         itemBuilder: (context, order, _) => Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        order.orderNumber,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => _navigator.openOrderDetail(
+                              context,
+                              order: order,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          order.orderNumber,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    StatusBadge.order(order.status),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Distributor: ${order.distributorName ?? '-'}',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                                Text(
-                                  'Carpenter: ${order.carpenterName ?? '-'}'
-                                  '${order.placedOnBehalf ? ' (placed by Distributor)' : ''}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                                const Divider(height: 18),
-                                ...order.items.map(
-                                  (item) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            item.productName ?? 'Product',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w500,
+                                      StatusBadge.order(order.status),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Distributor: ${order.distributorName ?? '-'}',
+                                    style: Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                  Text(
+                                    'Carpenter: ${order.carpenterName ?? '-'}'
+                                    '${order.placedOnBehalf ? ' (placed by Distributor)' : ''}',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  const Divider(height: 18),
+                                  ...order.items.map(
+                                    (item) => Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.productName ?? 'Product',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w500,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Text(
-                                          'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
-                                          '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (order.guest != null) ...[
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .secondaryContainer
-                                          .withValues(alpha: 0.5),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Guest / Customer Reference (Private)',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text('Name: ${order.guest!.name}'),
-                                        if (order.guest!.mobile != null)
-                                          Text('Mobile: ${order.guest!.mobile}'),
-                                        if (order.guest!.address != null)
                                           Text(
-                                            'Address: ${order.guest!.address}',
+                                            'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
+                                            '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ],
-                                const SizedBox(height: 8),
-                                Text(
-                                  dateFmt.format(order.createdAt.toLocal()),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
+                                  if (order.guest != null) ...[
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .secondaryContainer
+                                            .withValues(alpha: 0.5),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Guest / Customer Reference (Private)',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text('Name: ${order.guest!.name}'),
+                                          if (order.guest!.mobile != null)
+                                            Text('Mobile: ${order.guest!.mobile}'),
+                                          if (order.guest!.formattedAddress != null)
+                                            Text(
+                                              'Address: ${order.guest!.formattedAddress}',
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          dateFmt.format(order.createdAt.toLocal()),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right,
+                                        size: 18,
                                         color: Theme.of(context)
                                             .colorScheme
                                             .onSurfaceVariant,
                                       ),
-                                ),
-                              ],
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

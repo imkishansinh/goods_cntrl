@@ -1,0 +1,737 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../app/di/injection.dart';
+import '../../../core/errors/failures.dart';
+import '../../../core/utils/external_launcher.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../data/repositories/order_repository.dart';
+import '../../../domain/enums/app_enums.dart';
+import '../../../domain/models/order.dart';
+import '../launcher/order_detail_launcher.dart';
+import 'widgets/order_timeline_widget.dart';
+
+class OrderDetailPage extends StatefulWidget {
+  const OrderDetailPage({super.key, required this.args});
+
+  final OrderDetailArgs args;
+
+  @override
+  State<OrderDetailPage> createState() => _OrderDetailPageState();
+}
+
+class _OrderDetailPageState extends State<OrderDetailPage> {
+  final _orderRepo = getIt<OrderRepository>();
+
+  late OrderModel _order;
+  List<OrderStatusHistoryEntry> _timeline = const [];
+  bool _loadingTimeline = true;
+  String? _timelineError;
+  bool _updating = false;
+  bool _didUpdate = false;
+
+  bool get _includeGuest => widget.args.viewerRole != UserType.distributor;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.args.order;
+    _loadTimeline();
+  }
+
+  Future<void> _refreshAll() async {
+    try {
+      final freshOrder = await _orderRepo.getOrderById(
+        _order.id,
+        includeGuest: _includeGuest,
+      );
+      if (freshOrder != null && mounted) {
+        setState(() => _order = freshOrder);
+      }
+    } catch (_) {
+      // Keep current order snapshot if refresh fails; timeline error is shown below.
+    }
+    await _loadTimeline();
+  }
+
+  Future<void> _loadTimeline() async {
+    setState(() {
+      _loadingTimeline = true;
+      _timelineError = null;
+    });
+    try {
+      final entries = await _orderRepo.getOrderStatusHistory(_order.id);
+      if (mounted) {
+        setState(() => _timeline = entries);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _timelineError = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingTimeline = false);
+      }
+    }
+  }
+
+  Future<void> _updateStatus(OrderStatus newStatus) async {
+    if (newStatus == OrderStatus.completed) {
+      await _showCompleteOrderDialog();
+      return;
+    }
+
+    setState(() => _updating = true);
+    try {
+      await _orderRepo.updateOrderStatus(
+        orderId: _order.id,
+        status: newStatus,
+      );
+      _didUpdate = true;
+      await _refreshAll();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Order ${_order.orderNumber} marked ${newStatus.label}',
+            ),
+          ),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  Future<void> _showCompleteOrderDialog() async {
+    var paymentPending = false;
+    var dueDate = DateTime.now().add(const Duration(days: 7));
+    final notesCtrl = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Complete ${_order.orderNumber}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Payment Pending?'),
+                  subtitle: const Text('Set a payment due date reminder'),
+                  value: paymentPending,
+                  onChanged: (v) => setDialogState(() => paymentPending = v),
+                ),
+                if (paymentPending) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: dueDate,
+                        firstDate:
+                            DateTime.now().subtract(const Duration(days: 30)),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => dueDate = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text(
+                      'Due Date: ${DateFormat('dd MMM yyyy').format(dueDate)}',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Payment Notes (Optional)',
+                      hintText: 'e.g. Pending ₹12,500',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Complete Order'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final paymentNotes = notesCtrl.text;
+    notesCtrl.dispose();
+
+    if (confirmed != true || !mounted) return;
+    setState(() => _updating = true);
+    try {
+      await _orderRepo.updateOrderStatus(
+        orderId: _order.id,
+        status: OrderStatus.completed,
+        paymentStatus:
+            paymentPending ? PaymentStatus.pending : PaymentStatus.paid,
+        paymentDueDate: paymentPending ? dueDate : null,
+        paymentNotes: paymentPending ? paymentNotes : null,
+      );
+      _didUpdate = true;
+      await _refreshAll();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order ${_order.orderNumber} completed')),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  Future<void> _markPaid() async {
+    setState(() => _updating = true);
+    try {
+      await _orderRepo.markPaymentPaid(_order.id);
+      _didUpdate = true;
+      await _refreshAll();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Payment marked Paid for ${_order.orderNumber}'),
+          ),
+        );
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
+    final role = widget.args.viewerRole;
+    final canCallCarpenter =
+        role == UserType.manufacturer || role == UserType.distributor;
+    final showGuest = _includeGuest && _order.guest != null;
+
+    return PopScope<OrderDetailResult>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          Navigator.of(context).pop(OrderDetailResult(updated: _didUpdate));
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_order.orderNumber),
+          actions: [
+            IconButton(
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh),
+              onPressed: _updating ? null : _refreshAll,
+            ),
+          ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: _refreshAll,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Order Summary Header
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _order.orderNumber,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          StatusBadge.order(_order.status),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Created ${dateFmt.format(_order.createdAt.toLocal())}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                      if (_order.placedOnBehalf) ...[
+                        const SizedBox(height: 8),
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.person_pin_outlined, size: 16),
+                          label: const Text('Placed by Distributor on behalf'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Parties Details
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Order Parties',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 12),
+                      _DetailRow(
+                        label: 'Manufacturer',
+                        value: _order.manufacturerName ?? '-',
+                      ),
+                      const SizedBox(height: 8),
+                      _DetailRow(
+                        label: 'Distributor',
+                        value: _order.distributorName ?? '-',
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: _DetailRow(
+                              label: 'Carpenter',
+                              value: _order.carpenterName ?? '-',
+                              subtitle: canCallCarpenter
+                                  ? _order.carpenterMobile
+                                  : null,
+                            ),
+                          ),
+                          if (canCallCarpenter &&
+                              _order.carpenterMobile != null &&
+                              _order.carpenterMobile!.trim().isNotEmpty)
+                            IconButton.filledTonal(
+                              tooltip: 'Call Carpenter',
+                              icon: const Icon(Icons.call),
+                              onPressed: () => launchPhoneCall(
+                                context,
+                                _order.carpenterMobile!,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Order Items
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Items (${_order.items.length})',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < _order.items.length; i++) ...[
+                        if (i > 0) const Divider(height: 16),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _order.items[i].productName ?? 'Product',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (_order.items[i].unitNote != null &&
+                                      _order.items[i].unitNote!
+                                          .trim()
+                                          .isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _order.items[i].unitNote!.trim(),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'x ${_order.items[i].quantity.toStringAsFixed(_order.items[i].quantity % 1 == 0 ? 0 : 2)}'
+                              '${_order.items[i].productUnit != null ? ' ${_order.items[i].productUnit}' : ''}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+
+              if (_order.notes != null && _order.notes!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Order Notes',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_order.notes!.trim()),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              if (_order.paymentStatus != PaymentStatus.notApplicable) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Payment',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            StatusBadge.payment(_order.paymentStatus),
+                          ],
+                        ),
+                        if (_order.paymentDueDate != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Due Date: ${DateFormat('dd MMM yyyy').format(_order.paymentDueDate!)}',
+                          ),
+                        ],
+                        if (_order.paymentNotes != null &&
+                            _order.paymentNotes!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text('Notes: ${_order.paymentNotes!.trim()}'),
+                        ],
+                        if (role == UserType.distributor &&
+                            _order.paymentStatus == PaymentStatus.pending) ...[
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonalIcon(
+                              onPressed: _updating ? null : _markPaid,
+                              icon: const Icon(Icons.check),
+                              label: const Text('Mark Paid'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              if (showGuest) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Guest / Customer Reference',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 10),
+                        _DetailRow(
+                          label: 'Name',
+                          value: _order.guest!.name,
+                        ),
+                        if (_order.guest!.mobile != null &&
+                            _order.guest!.mobile!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          _DetailRow(
+                            label: 'Mobile',
+                            value: _order.guest!.mobile!.trim(),
+                          ),
+                        ],
+                        if (_order.guest!.formattedAddress != null) ...[
+                          const SizedBox(height: 6),
+                          _DetailRow(
+                            label: 'Address',
+                            value: _order.guest!.formattedAddress!,
+                          ),
+                        ],
+                        if (_order.guest!.notes != null &&
+                            _order.guest!.notes!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          _DetailRow(
+                            label: 'Notes',
+                            value: _order.guest!.notes!.trim(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              // Distributor Status Actions
+              if (role == UserType.distributor &&
+                  (_order.status == OrderStatus.ordered ||
+                      _order.status == OrderStatus.pending ||
+                      _order.status == OrderStatus.accepted)) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Update Status',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildDistributorActions(),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 12),
+
+              // Order History Timeline
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Order Timeline',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 14),
+                      if (_loadingTimeline)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: CircularProgressIndicator(),
+                          ),
+                        )
+                      else if (_timelineError != null)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Could not load order timeline.',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              onPressed: _loadTimeline,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        )
+                      else
+                        OrderTimelineWidget(entries: _timeline),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDistributorActions() {
+    switch (_order.status) {
+      case OrderStatus.ordered:
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton(
+              onPressed:
+                  _updating ? null : () => _updateStatus(OrderStatus.rejected),
+              child: const Text('Reject'),
+            ),
+            OutlinedButton(
+              onPressed:
+                  _updating ? null : () => _updateStatus(OrderStatus.pending),
+              child: const Text('Mark Pending'),
+            ),
+            FilledButton(
+              onPressed:
+                  _updating ? null : () => _updateStatus(OrderStatus.accepted),
+              child: const Text('Accept'),
+            ),
+          ],
+        );
+      case OrderStatus.pending:
+        return Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _updating
+                    ? null
+                    : () => _updateStatus(OrderStatus.rejected),
+                child: const Text('Reject'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: _updating
+                    ? null
+                    : () => _updateStatus(OrderStatus.accepted),
+                child: const Text('Accept'),
+              ),
+            ),
+          ],
+        );
+      case OrderStatus.accepted:
+        return FilledButton.icon(
+          onPressed:
+              _updating ? null : () => _updateStatus(OrderStatus.completed),
+          icon: const Icon(Icons.check_circle_outline),
+          label: const Text('Complete Order'),
+        );
+      case OrderStatus.completed:
+      case OrderStatus.rejected:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.label,
+    required this.value,
+    this.subtitle,
+  });
+
+  final String label;
+  final String value;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        if (subtitle != null && subtitle!.trim().isNotEmpty)
+          Text(
+            subtitle!.trim(),
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+}

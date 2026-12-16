@@ -30,6 +30,8 @@ import '../../features/manufacturer/view/user_editor_page.dart';
 import '../../features/onboarding/flow/onboarding_flow.dart';
 import '../../features/onboarding/launcher/onboarding_launcher.dart';
 import '../../features/onboarding/view/pending_approval_page.dart';
+import '../../features/orders/launcher/order_detail_launcher.dart';
+import '../../features/orders/view/order_detail_page.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
   _GoRouterRefreshStream(Stream<dynamic> stream) {
@@ -179,6 +181,12 @@ GoRouter createAppRouter(AuthBloc authBloc) {
         path: CarpenterOrderLauncher.routePath,
         builder: (_, state) => CarpenterOrderFlowPage(
           args: state.extra as CarpenterOrderArgs,
+        ),
+      ),
+      GoRoute(
+        path: OrderDetailLauncher.routePath,
+        builder: (_, state) => OrderDetailPage(
+          args: state.extra as OrderDetailArgs,
         ),
       ),
 

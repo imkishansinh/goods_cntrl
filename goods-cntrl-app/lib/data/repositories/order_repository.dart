@@ -72,6 +72,24 @@ class OrderRepository {
     );
   }
 
+  Future<OrderModel?> getOrderById(
+    String orderId, {
+    required bool includeGuest,
+  }) async {
+    final row = await _service.fetchOrderById(
+      orderId,
+      includeGuest: includeGuest,
+    );
+    return row == null ? null : OrderModel.fromJson(row);
+  }
+
+  Future<List<OrderStatusHistoryEntry>> getOrderStatusHistory(
+    String orderId,
+  ) async {
+    final rows = await _service.fetchOrderStatusHistory(orderId);
+    return rows.map(OrderStatusHistoryEntry.fromJson).toList();
+  }
+
   Future<String> createOrder({
     required String manufacturerBusinessId,
     required String distributorBusinessId,

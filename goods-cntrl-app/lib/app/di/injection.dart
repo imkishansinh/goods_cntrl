@@ -22,6 +22,7 @@ import '../../features/manufacturer/launcher/user_editor_launcher.dart';
 import '../../features/manufacturer/navigation/manufacturer_navigator.dart';
 import '../../features/onboarding/launcher/onboarding_launcher.dart';
 import '../../features/onboarding/navigation/onboarding_navigator.dart';
+import '../../features/orders/launcher/order_detail_launcher.dart';
 
 final getIt = GetIt.instance;
 
@@ -71,6 +72,7 @@ void setupDependencies() {
     DistributorOrderLauncher.new,
   );
   getIt.registerLazySingleton<CarpenterOrderLauncher>(CarpenterOrderLauncher.new);
+  getIt.registerLazySingleton<OrderDetailLauncher>(OrderDetailLauncher.new);
 
   // Feature Navigators
   getIt.registerLazySingleton<AuthNavigator>(
@@ -87,13 +89,20 @@ void setupDependencies() {
       getIt<ProductEditorLauncher>(),
       getIt<UserEditorLauncher>(),
       getIt<NetworkMemberDetailLauncher>(),
+      getIt<OrderDetailLauncher>(),
     ),
   );
   getIt.registerLazySingleton<DistributorNavigator>(
-    () => DistributorNavigator(getIt<DistributorOrderLauncher>()),
+    () => DistributorNavigator(
+      getIt<DistributorOrderLauncher>(),
+      getIt<OrderDetailLauncher>(),
+    ),
   );
   getIt.registerLazySingleton<CarpenterNavigator>(
-    () => CarpenterNavigator(getIt<CarpenterOrderLauncher>()),
+    () => CarpenterNavigator(
+      getIt<CarpenterOrderLauncher>(),
+      getIt<OrderDetailLauncher>(),
+    ),
   );
 
   // Global AuthBloc

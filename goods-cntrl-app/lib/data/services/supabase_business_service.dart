@@ -255,4 +255,23 @@ class SupabaseBusinessService {
       throw AppFailure(e.message, code: e.code);
     }
   }
+
+  /// For Carpenter: fetch distinct active Manufacturer IDs connected via given Distributor IDs.
+  Future<Set<String>> fetchActiveManufacturerIdsForDistributors(
+    List<String> distributorBusinessIds,
+  ) async {
+    if (distributorBusinessIds.isEmpty) return const {};
+    try {
+      final res = await _client
+          .from('manufacturer_distributors')
+          .select('manufacturer_business_id')
+          .inFilter('distributor_business_id', distributorBusinessIds)
+          .eq('status', 'ACTIVE');
+      return List<Map<String, dynamic>>.from(res)
+          .map((row) => row['manufacturer_business_id'] as String)
+          .toSet();
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
 }

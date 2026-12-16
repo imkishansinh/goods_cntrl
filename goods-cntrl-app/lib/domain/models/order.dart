@@ -122,6 +122,69 @@ class OrderItemDraft extends Equatable {
   List<Object?> get props => [productId, productName, quantity, unit, unitNote];
 }
 
+class OrderStatusHistoryEntry extends Equatable {
+  const OrderStatusHistoryEntry({
+    required this.id,
+    required this.orderId,
+    required this.toStatus,
+    required this.createdAt,
+    this.fromStatus,
+    this.changedByUserId,
+    this.changedByName,
+    this.changedByUserType,
+    this.note,
+  });
+
+  final String id;
+  final String orderId;
+  final OrderStatus? fromStatus;
+  final OrderStatus toStatus;
+  final String? changedByUserId;
+  final String? changedByName;
+  final UserType? changedByUserType;
+  final String? note;
+  final DateTime createdAt;
+
+  String get actorDisplayLabel {
+    final name = changedByName?.trim() ?? '';
+    final role = changedByUserType?.label;
+    if (name.isEmpty) return role ?? 'System';
+    if (role == null || role.isEmpty) return name;
+    return '$name • $role';
+  }
+
+  factory OrderStatusHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawFrom = json['from_status'] as String?;
+    final rawRole = json['changed_by_user_type'] as String?;
+    return OrderStatusHistoryEntry(
+      id: json['id'] as String,
+      orderId: json['order_id'] as String,
+      fromStatus: rawFrom != null ? OrderStatus.fromDb(rawFrom) : null,
+      toStatus: OrderStatus.fromDb(json['to_status'] as String? ?? 'ORDERED'),
+      changedByUserId: json['changed_by_user_id'] as String?,
+      changedByName: json['changed_by_name'] as String?,
+      changedByUserType: rawRole != null ? UserType.fromDb(rawRole) : null,
+      note: json['note'] as String?,
+      createdAt:
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        id,
+        orderId,
+        fromStatus,
+        toStatus,
+        changedByUserId,
+        changedByName,
+        changedByUserType,
+        note,
+        createdAt,
+      ];
+}
+
 class OrderModel extends Equatable {
   const OrderModel({
     required this.id,

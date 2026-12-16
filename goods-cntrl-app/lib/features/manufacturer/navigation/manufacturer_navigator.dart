@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/business_qr_dialog.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
+import '../../../domain/models/order.dart';
 import '../../../domain/models/product.dart';
 import '../../../domain/models/user_profile.dart';
+import '../../orders/launcher/order_detail_launcher.dart';
 import '../launcher/network_member_detail_launcher.dart';
 import '../launcher/product_editor_launcher.dart';
 import '../launcher/user_editor_launcher.dart';
@@ -13,11 +16,13 @@ class ManufacturerNavigator {
     this._productEditorLauncher,
     this._userEditorLauncher,
     this._memberDetailLauncher,
+    this._orderDetailLauncher,
   );
 
   final ProductEditorLauncher _productEditorLauncher;
   final UserEditorLauncher _userEditorLauncher;
   final NetworkMemberDetailLauncher _memberDetailLauncher;
+  final OrderDetailLauncher _orderDetailLauncher;
 
   Future<ProductEditorResult?> openProductEditor(
     BuildContext context, {
@@ -50,6 +55,16 @@ class ManufacturerNavigator {
     return _memberDetailLauncher.launch(
       context,
       NetworkMemberDetailArgs(member: member),
+    );
+  }
+
+  Future<OrderDetailResult?> openOrderDetail(
+    BuildContext context, {
+    required OrderModel order,
+  }) {
+    return _orderDetailLauncher.launch(
+      context,
+      OrderDetailArgs(order: order, viewerRole: UserType.manufacturer),
     );
   }
 

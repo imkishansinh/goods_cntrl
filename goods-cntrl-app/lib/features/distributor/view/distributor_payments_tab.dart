@@ -11,6 +11,7 @@ import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../navigation/distributor_navigator.dart';
 
 class DistributorPaymentsTab extends StatefulWidget {
   const DistributorPaymentsTab({super.key});
@@ -21,6 +22,7 @@ class DistributorPaymentsTab extends StatefulWidget {
 
 class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
   final _orderRepo = getIt<OrderRepository>();
+  final _navigator = getIt<DistributorNavigator>();
   PaymentDueBucket? _selectedBucket;
   List<OrderModel> _orders = const [];
   int _page = 0;
@@ -180,44 +182,51 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
                               ? classifyPaymentDueDate(order.paymentDueDate!)
                               : PaymentDueBucket.later;
                           return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${order.orderNumber} • ${order.carpenterName ?? 'Carpenter'}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => _navigator.openOrderDetail(
+                                context,
+                                order: order,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${order.orderNumber} • ${order.carpenterName ?? 'Carpenter'}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
+                                        StatusBadge.dueBucket(bucket),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    if (order.paymentDueDate != null)
+                                      Text(
+                                        'Due Date: ${DateFormat('dd MMM yyyy').format(order.paymentDueDate!)}',
                                       ),
-                                      StatusBadge.dueBucket(bucket),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  if (order.paymentDueDate != null)
-                                    Text(
-                                      'Due Date: ${DateFormat('dd MMM yyyy').format(order.paymentDueDate!)}',
+                                    if (order.carpenterMobile != null)
+                                      Text('Mobile: ${order.carpenterMobile}'),
+                                    if (order.paymentNotes != null &&
+                                        order.paymentNotes!.isNotEmpty)
+                                      Text('Notes: ${order.paymentNotes}'),
+                                    const SizedBox(height: 10),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: FilledButton.tonalIcon(
+                                        onPressed: () => _markPaid(order),
+                                        icon: const Icon(Icons.check),
+                                        label: const Text('Mark Paid'),
+                                      ),
                                     ),
-                                  if (order.carpenterMobile != null)
-                                    Text('Mobile: ${order.carpenterMobile}'),
-                                  if (order.paymentNotes != null &&
-                                      order.paymentNotes!.isNotEmpty)
-                                    Text('Notes: ${order.paymentNotes}'),
-                                  const SizedBox(height: 10),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: FilledButton.tonalIcon(
-                                      onPressed: () => _markPaid(order),
-                                      icon: const Icon(Icons.check),
-                                      label: const Text('Mark Paid'),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           );

@@ -7,6 +7,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
@@ -22,10 +23,12 @@ class DistributorOrdersTab extends StatefulWidget {
 
 class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
   final _orderRepo = getIt<OrderRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<DistributorNavigator>();
 
   OrderStatus? _selectedStatus;
   List<OrderModel> _orders = const [];
+  int _activeManufacturerCount = 0;
   int _page = 0;
   bool _hasMore = false;
   bool _loading = true;
@@ -35,8 +38,17 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
   @override
   void initState() {
     super.initState();
+    _orderRepo.ordersRevision.addListener(_onRevision);
     _load(reset: true);
   }
+
+  @override
+  void dispose() {
+    _orderRepo.ordersRevision.removeListener(_onRevision);
+    super.dispose();
+  }
+
+  void _onRevision() => _load(reset: true);
 
   Future<void> _load({required bool reset}) async {
     final business = context.read<AuthBloc>().state.primaryBusiness;
@@ -55,14 +67,23 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
 
     try {
       final nextPage = reset ? 0 : _page + 1;
-      final res = await _orderRepo.getOrdersForDistributor(
+      final orderFuture = _orderRepo.getOrdersForDistributor(
         business.id,
         status: _selectedStatus,
         page: nextPage,
       );
+      final countFuture = reset
+          ? _businessRepo
+              .getActiveManufacturerCountForDistributor(business.id)
+              .catchError((_) => _activeManufacturerCount)
+          : Future<int>.value(_activeManufacturerCount);
+
+      final res = await orderFuture;
+      final mfgCount = await countFuture;
       if (mounted) {
         setState(() {
           _orders = reset ? res.items : [..._orders, ...res.items];
+          _activeManufacturerCount = mfgCount;
           _page = nextPage;
           _hasMore = res.hasMore;
         });
@@ -283,12 +304,25 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
                           subtitle:
                               'Carpenter order requests will appear here, or tap + to order on behalf of a Carpenter.',
                         ),
-                        itemBuilder: (context, order, _) => _DistributorOrderCard(
-                          order: order,
-                          dateFmt: dateFmt,
-                          onUpdateStatus: (status) =>
-                              _updateStatus(order, status),
-                        ),
+                        itemBuilder: (context, order, _) {
+                          final showManufacturer = _activeManufacturerCount > 1 ||
+                              _orders
+                                      .map((o) => o.manufacturerBusinessId)
+                                      .toSet()
+                                      .length >
+                                  1;
+                          return _DistributorOrderCard(
+                            order: order,
+                            dateFmt: dateFmt,
+                            showManufacturer: showManufacturer,
+                            onTap: () => _navigator.openOrderDetail(
+                              context,
+                              order: order,
+                            ),
+                            onUpdateStatus: (status) =>
+                                _updateStatus(order, status),
+                          );
+                        },
                       ),
           ),
         ],
@@ -301,94 +335,116 @@ class _DistributorOrderCard extends StatelessWidget {
   const _DistributorOrderCard({
     required this.order,
     required this.dateFmt,
+    required this.showManufacturer,
+    required this.onTap,
     required this.onUpdateStatus,
   });
 
   final OrderModel order;
   final DateFormat dateFmt;
+  final bool showManufacturer;
+  final VoidCallback onTap;
   final ValueChanged<OrderStatus> onUpdateStatus;
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    order.orderNumber,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                StatusBadge.order(order.status),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Carpenter: ${order.carpenterName ?? '-'} (${order.carpenterMobile ?? ''})',
-            ),
-            Text(
-              'Manufacturer: ${order.manufacturerName ?? '-'}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const Divider(height: 18),
-            ...order.items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(item.productName ?? 'Product')),
-                    Text(
-                      'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
-                      '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (order.notes != null && order.notes!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Note: ${order.notes}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-            if (order.paymentStatus != PaymentStatus.notApplicable) ...[
-              const SizedBox(height: 8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
                 children: [
-                  StatusBadge.payment(order.paymentStatus),
-                  if (order.paymentDueDate != null) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      'Due: ${DateFormat('dd MMM yyyy').format(order.paymentDueDate!)}',
+                  Expanded(
+                    child: Text(
+                      order.orderNumber,
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
+                  ),
+                  StatusBadge.order(order.status),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Carpenter: ${order.carpenterName ?? '-'} (${order.carpenterMobile ?? ''})',
+              ),
+              if (showManufacturer)
+                Text(
+                  'Manufacturer: ${order.manufacturerName ?? '-'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              const Divider(height: 18),
+              ...order.items.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(item.productName ?? 'Product')),
+                      Text(
+                        'x ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}'
+                        '${item.productUnit != null ? ' ${item.productUnit}' : ''}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (order.notes != null && order.notes!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Note: ${order.notes}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              if (order.paymentStatus != PaymentStatus.notApplicable) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    StatusBadge.payment(order.paymentStatus),
+                    if (order.paymentDueDate != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        'Due: ${DateFormat('dd MMM yyyy').format(order.paymentDueDate!)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              _buildActionRow(),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      dateFmt.format(order.createdAt.toLocal()),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ],
               ),
             ],
-            const SizedBox(height: 10),
-            _buildActionRow(),
-            const SizedBox(height: 4),
-            Text(
-              dateFmt.format(order.createdAt.toLocal()),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ],
+          ),
         ),
       ),
     );
