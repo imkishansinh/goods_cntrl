@@ -143,7 +143,9 @@ class OnboardingFlowPage extends StatelessWidget {
     return FlowBuilder<_OnboardingFlowState>(
       state: _OnboardingFlowState(inviteCode: fallbackInvite),
       onComplete: (_) {
-        context.read<AuthBloc>().add(const AppAuthCheckRequested());
+        context.read<AuthBloc>()
+          ..add(const AppAuthInviteCodeCleared())
+          ..add(const AppAuthCheckRequested());
         if (context.canPop()) {
           context.pop(const OnboardingResult(completed: true));
         }

@@ -44,9 +44,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.goodsctrl.app</string>
+			<string>com.goodscntrl.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>goodscntrl</string>
 				<string>goodsctrl</string>
 			</array>
 		</dict>

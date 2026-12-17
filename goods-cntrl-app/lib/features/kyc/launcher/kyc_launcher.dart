@@ -21,7 +21,7 @@ class KycResult {
 }
 
 class KycLauncher {
-  static const routePath = '/kyc/upload';
+  static const routePath = '/kyc';
 
   Future<KycResult?> launch(BuildContext context, [KycArgs args = const KycArgs()]) {
     return context.push<KycResult>(routePath, extra: args);

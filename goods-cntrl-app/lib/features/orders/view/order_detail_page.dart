@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
@@ -263,8 +264,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     return PopScope<OrderDetailResult>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
+        if (didPop) return;
+        if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop(OrderDetailResult(updated: _didUpdate));
+        } else {
+          final fallbackHome = switch (role) {
+            UserType.manufacturer => '/manufacturer/orders',
+            UserType.distributor => '/distributor/orders',
+            UserType.carpenter => '/carpenter/orders',
+            _ => '/manufacturer/orders',
+          };
+          context.go(fallbackHome);
         }
       },
       child: Scaffold(

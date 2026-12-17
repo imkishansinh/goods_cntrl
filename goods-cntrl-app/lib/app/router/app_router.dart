@@ -31,9 +31,12 @@ import '../../features/manufacturer/view/product_editor_page.dart';
 import '../../features/manufacturer/view/user_editor_page.dart';
 import '../../features/onboarding/flow/onboarding_flow.dart';
 import '../../features/onboarding/launcher/onboarding_launcher.dart';
+import '../../features/onboarding/view/invite_connect_page.dart';
 import '../../features/onboarding/view/pending_approval_page.dart';
 import '../../features/orders/launcher/order_detail_launcher.dart';
+import '../../features/orders/view/order_detail_deep_link_page.dart';
 import '../../features/orders/view/order_detail_page.dart';
+import 'deep_link_normalizer.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
   _GoRouterRefreshStream(Stream<dynamic> stream) {
@@ -49,68 +52,138 @@ class _GoRouterRefreshStream extends ChangeNotifier {
   }
 }
 
-GoRouter createAppRouter(AuthBloc authBloc) {
-  return GoRouter(
-    initialLocation: '/splash',
-    refreshListenable: _GoRouterRefreshStream(authBloc.stream),
-    redirect: (context, state) {
-      final loc = state.matchedLocation;
+String _roleHomeFor(UserType? userType) => switch (userType) {
+      UserType.manufacturer => '/manufacturer/orders',
+      UserType.distributor => '/distributor/orders',
+      UserType.carpenter => '/carpenter/catalog',
+      _ => '/manufacturer/orders',
+    };
 
-      // Capture invite deep link (/invite/:code)
-      if (loc.startsWith('/invite/')) {
-        final code = state.pathParameters['code'];
+bool _isPreservableDeepLink(String loc) {
+  return loc.startsWith('/orders/') ||
+      loc == KycLauncher.routePath ||
+      loc.startsWith('/invite/connect/');
+}
+
+GoRouter createAppRouter(
+  AuthBloc authBloc, {
+  String initialLocation = '/splash',
+}) {
+  String? pendingDeepLink;
+
+  return GoRouter(
+    initialLocation: initialLocation,
+    refreshListenable: _GoRouterRefreshStream(authBloc.stream),
+    errorBuilder: (context, state) => _RouteNotFoundPage(
+      uri: state.uri.toString(),
+    ),
+    redirect: (context, state) {
+      // 1. Normalize custom schemes (goodscntrl://, goodsctrl://), trailing
+      //    slashes, and legacy paths before matching.
+      final normalized = DeepLinkNormalizer.normalizeUri(state.uri);
+      if (normalized != null) {
+        return normalized;
+      }
+
+      final loc = state.uri.path;
+
+      // 2. Capture invite deep links (/invite/:code) regardless of auth status.
+      if (loc.startsWith('/invite/') && !loc.startsWith('/invite/connect/')) {
+        final code = DeepLinkNormalizer.extractInviteCodeFromUri(state.uri);
         if (code != null && code.isNotEmpty) {
-          authBloc.add(AppAuthInviteCodeCaptured(code.toUpperCase()));
+          authBloc.add(AppAuthInviteCodeCaptured(code));
         }
       }
 
       final authState = authBloc.state;
 
+      // 3. Unknown (cold-start auth check in flight)
       if (authState.status == AppAuthStatus.unknown) {
+        if (loc == '/login-callback') {
+          return null;
+        }
+        if (_isPreservableDeepLink(loc)) {
+          pendingDeepLink = state.uri.toString();
+        }
         return loc == '/splash' ? null : '/splash';
       }
 
+      // 4. Unauthenticated
       if (authState.status == AppAuthStatus.unauthenticated) {
-        if (loc == '/sign-in' || loc == '/sign-up' || loc == QrScannerLauncher.routePath) {
+        pendingDeepLink = null;
+        if (loc == '/sign-in' ||
+            loc == '/sign-up' ||
+            loc == '/login-callback' ||
+            loc == QrScannerLauncher.routePath) {
           return null;
         }
         return '/sign-in';
       }
 
+      // 5. Needs Onboarding
       if (authState.status == AppAuthStatus.needsOnboarding) {
-        if (loc == OnboardingLauncher.routePath || loc == QrScannerLauncher.routePath) {
+        pendingDeepLink = null;
+        if (loc == OnboardingLauncher.routePath ||
+            loc == QrScannerLauncher.routePath) {
           return null;
         }
         return OnboardingLauncher.routePath;
       }
 
+      // 6. Pending Approval / Blocked
       if (authState.status == AppAuthStatus.pendingApproval ||
           authState.status == AppAuthStatus.blocked) {
+        pendingDeepLink = null;
         return loc == '/pending-approval' ? null : '/pending-approval';
       }
 
-      // Authenticated & active -> route to role home if currently on auth/splash/invite routes
-      final userType = authState.profile?.userType;
-      final roleHome = switch (userType) {
-        UserType.manufacturer => '/manufacturer/orders',
-        UserType.distributor => '/distributor/orders',
-        UserType.carpenter => '/carpenter/catalog',
-        _ => '/manufacturer/orders',
-      };
+      // 7. Authenticated & active
+      final roleHome = _roleHomeFor(authState.profile?.userType);
 
-      if (loc == '/splash' ||
+      // Authenticated user opened `/invite/:code` -> 1-tap connect confirmation
+      if (loc.startsWith('/invite/') && !loc.startsWith('/invite/connect/')) {
+        final code = DeepLinkNormalizer.extractInviteCodeFromUri(state.uri);
+        if (code != null && code.isNotEmpty) {
+          return '/invite/connect/$code';
+        }
+        return roleHome;
+      }
+
+      // Cold-start invite link resolved after splash -> route to connect page
+      if (loc == '/splash' &&
+          authState.pendingInviteCode != null &&
+          authState.pendingInviteCode!.isNotEmpty) {
+        return '/invite/connect/${authState.pendingInviteCode}';
+      }
+
+      // Cold-start deep link (e.g. /orders/:id or /kyc) resolved after splash
+      if (loc == '/splash' && pendingDeepLink != null) {
+        final target = pendingDeepLink!;
+        pendingDeepLink = null;
+        return target;
+      }
+
+      // Redirect transient/auth routes to role home
+      if (loc == '/' ||
+          loc == '/splash' ||
           loc == '/login-callback' ||
           loc == '/sign-in' ||
           loc == '/sign-up' ||
           loc == OnboardingLauncher.routePath ||
           loc == '/pending-approval' ||
-          loc.startsWith('/invite/')) {
+          loc == '/invite') {
         return roleHome;
       }
 
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
       GoRoute(
         path: '/splash',
         builder: (_, _) => const Scaffold(
@@ -121,6 +194,18 @@ GoRouter createAppRouter(AuthBloc authBloc) {
         path: '/login-callback',
         builder: (_, _) => const Scaffold(
           body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      GoRoute(
+        path: '/invite',
+        builder: (_, _) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      GoRoute(
+        path: '/invite/connect/:code',
+        builder: (_, state) => InviteConnectPage(
+          inviteCode: (state.pathParameters['code'] ?? '').toUpperCase(),
         ),
       ),
       GoRoute(
@@ -136,13 +221,18 @@ GoRouter createAppRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/sign-up',
         builder: (_, state) => SignUpPage(
-          initialInviteCode: state.extra as String?,
+          initialInviteCode: state.extra as String? ??
+              state.uri.queryParameters['invite']?.toUpperCase(),
         ),
       ),
       GoRoute(
         path: OnboardingLauncher.routePath,
         builder: (_, state) => OnboardingFlowPage(
-          args: (state.extra as OnboardingArgs?) ?? const OnboardingArgs(),
+          args: (state.extra as OnboardingArgs?) ??
+              OnboardingArgs(
+                initialInviteCode:
+                    state.uri.queryParameters['invite']?.toUpperCase(),
+              ),
         ),
       ),
       GoRoute(
@@ -154,48 +244,83 @@ GoRouter createAppRouter(AuthBloc authBloc) {
         builder: (_, _) => const QrScannerPage(),
       ),
 
-      // Launcher flow routes
+      // Guarded in-app editor/creation flow routes (safe redirect if extra is null)
       GoRoute(
         path: ProductEditorLauncher.routePath,
+        redirect: (_, state) => state.extra is ProductEditorArgs
+            ? null
+            : '/manufacturer/products',
         builder: (_, state) => ProductEditorPage(
-          args: state.extra as ProductEditorArgs,
+          args: state.extra! as ProductEditorArgs,
         ),
       ),
       GoRoute(
         path: UserEditorLauncher.routePath,
+        redirect: (_, state) =>
+            state.extra is UserEditorArgs ? null : '/manufacturer/network',
         builder: (_, state) => UserEditorPage(
-          args: state.extra as UserEditorArgs,
+          args: state.extra! as UserEditorArgs,
         ),
       ),
       GoRoute(
         path: NetworkMemberDetailLauncher.routePath,
+        redirect: (_, state) => state.extra is NetworkMemberDetailArgs
+            ? null
+            : '/manufacturer/network',
         builder: (_, state) => NetworkMemberDetailPage(
-          args: state.extra as NetworkMemberDetailArgs,
+          args: state.extra! as NetworkMemberDetailArgs,
         ),
       ),
       GoRoute(
         path: DistributorOrderLauncher.routePath,
+        redirect: (_, state) => state.extra is DistributorOrderArgs
+            ? null
+            : '/distributor/orders',
         builder: (_, state) => DistributorOrderFlowPage(
-          args: state.extra as DistributorOrderArgs,
+          args: state.extra! as DistributorOrderArgs,
         ),
       ),
       GoRoute(
         path: CarpenterOrderLauncher.routePath,
+        redirect: (_, state) => state.extra is CarpenterOrderArgs
+            ? null
+            : '/carpenter/catalog',
         builder: (_, state) => CarpenterOrderFlowPage(
-          args: state.extra as CarpenterOrderArgs,
+          args: state.extra! as CarpenterOrderArgs,
         ),
       ),
+
+      // Standardized deep-linkable detail routes
       GoRoute(
         path: OrderDetailLauncher.routePath,
-        builder: (_, state) => OrderDetailPage(
-          args: state.extra as OrderDetailArgs,
-        ),
+        builder: (_, state) {
+          final extra = state.extra;
+          if (extra is OrderDetailArgs) {
+            return OrderDetailPage(args: extra);
+          }
+          final orderId = state.pathParameters['orderId'] ?? '';
+          final role = authBloc.state.profile?.userType ?? UserType.manufacturer;
+          return OrderDetailDeepLinkPage(
+            orderId: orderId,
+            viewerRole: role,
+          );
+        },
       ),
       GoRoute(
         path: KycLauncher.routePath,
-        builder: (_, state) => KycUploadPage(
-          args: (state.extra as KycArgs?) ?? const KycArgs(),
-        ),
+        builder: (_, state) {
+          final extra = state.extra;
+          if (extra is KycArgs) {
+            return KycUploadPage(args: extra);
+          }
+          final kycContext = authBloc.state.kycContext;
+          return KycUploadPage(
+            args: KycArgs(
+              policy: kycContext.effectivePolicy,
+              existingKyc: kycContext.kyc,
+            ),
+          );
+        },
       ),
 
       // Manufacturer Shell
@@ -375,6 +500,59 @@ GoRouter createAppRouter(AuthBloc authBloc) {
       ),
     ],
   );
+}
+
+class _RouteNotFoundPage extends StatelessWidget {
+  const _RouteNotFoundPage({required this.uri});
+
+  final String uri;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Link Not Found')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.link_off_rounded,
+                  size: 56,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'We could not open this link',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  uri,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => context.go('/'),
+                  child: const Text('Go to Home'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _RoleNavShell extends StatelessWidget {

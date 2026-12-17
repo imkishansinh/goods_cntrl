@@ -21,12 +21,17 @@ class OrderDetailResult {
 }
 
 class OrderDetailLauncher {
-  static const routePath = '/orders/detail';
+  static const routePath = '/orders/:orderId';
+
+  static String locationFor(String orderId) => '/orders/$orderId';
 
   Future<OrderDetailResult?> launch(
     BuildContext context,
     OrderDetailArgs args,
   ) {
-    return context.push<OrderDetailResult>(routePath, extra: args);
+    return context.push<OrderDetailResult>(
+      locationFor(args.order.id),
+      extra: args,
+    );
   }
 }

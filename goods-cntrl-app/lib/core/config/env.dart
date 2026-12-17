@@ -11,11 +11,11 @@ abstract final class Env {
 
   static const String inviteBaseUrl = String.fromEnvironment(
     'INVITE_BASE_URL',
-    defaultValue: 'https://goodsctrl.com/invite',
+    defaultValue: 'https://go.goodscntrl.com/invite',
   );
 
   static const String kycConsentUrl = String.fromEnvironment(
     'KYC_CONSENT_URL',
-    defaultValue: 'https://goodsctrl.com/kyc-privacy',
+    defaultValue: 'https://goodscntrl.com/kyc-privacy',
   );
 }

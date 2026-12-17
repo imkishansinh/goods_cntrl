@@ -38,7 +38,7 @@ class SupabaseAuthService {
       return await _client.auth.signUp(
         email: email.trim(),
         password: password,
-        emailRedirectTo: 'goodsctrl://login-callback',
+        emailRedirectTo: 'goodscntrl://login-callback',
       );
     } on AuthException catch (e) {
       throw AppFailure(e.message, code: e.statusCode);

@@ -40,6 +40,10 @@ final class AppAuthInviteCodeCaptured extends AppAuthEvent {
   List<Object?> get props => [inviteCode];
 }
 
+final class AppAuthInviteCodeCleared extends AppAuthEvent {
+  const AppAuthInviteCodeCleared();
+}
+
 final class AppAuthSignOutRequested extends AppAuthEvent {
   const AppAuthSignOutRequested();
 }
@@ -129,6 +133,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
   })  : super(const AppAuthState()) {
     on<AppAuthCheckRequested>(_onCheckRequested);
     on<AppAuthInviteCodeCaptured>(_onInviteCodeCaptured);
+    on<AppAuthInviteCodeCleared>(_onInviteCodeCleared);
     on<AppAuthSignOutRequested>(_onSignOutRequested);
 
     _authSub = _authRepository.onAuthStateChange.listen((_) {
@@ -173,6 +178,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
           AppAuthState(
             status: AppAuthStatus.blocked,
             profile: profile,
+            pendingInviteCode: state.pendingInviteCode,
             pendingReason: 'Your account has been blocked. Contact support.',
           ),
         );
@@ -193,6 +199,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
               status: AppAuthStatus.pendingApproval,
               profile: profile,
               userBusinesses: businesses,
+              pendingInviteCode: state.pendingInviteCode,
               pendingReason:
                   'Your Manufacturer account is pending GoodsCntrl Admin approval.',
             ),
@@ -217,6 +224,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
               profile: profile,
               userBusinesses: businesses,
               distributorConnections: distConnections,
+              pendingInviteCode: state.pendingInviteCode,
               pendingReason:
                   'Your Distributor account is waiting for Manufacturer approval.',
             ),
@@ -258,7 +266,17 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
     AppAuthInviteCodeCaptured event,
     Emitter<AppAuthState> emit,
   ) {
-    emit(state.copyWith(pendingInviteCode: event.inviteCode));
+    final normalized = event.inviteCode.trim().toUpperCase();
+    if (normalized.isEmpty || normalized == state.pendingInviteCode) return;
+    emit(state.copyWith(pendingInviteCode: normalized));
+  }
+
+  void _onInviteCodeCleared(
+    AppAuthInviteCodeCleared event,
+    Emitter<AppAuthState> emit,
+  ) {
+    if (state.pendingInviteCode == null) return;
+    emit(state.copyWith(clearPendingInviteCode: true));
   }
 
   Future<void> _onSignOutRequested(

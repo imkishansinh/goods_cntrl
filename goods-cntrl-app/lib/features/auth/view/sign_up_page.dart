@@ -31,8 +31,10 @@ class _SignUpPageState extends State<SignUpPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialInviteCode != null) {
-      _inviteCtrl.text = widget.initialInviteCode!;
+    final initial = widget.initialInviteCode ??
+        context.read<AuthBloc>().state.pendingInviteCode;
+    if (initial != null && initial.isNotEmpty) {
+      _inviteCtrl.text = initial;
     }
   }
 
@@ -92,7 +94,17 @@ class _SignUpPageState extends State<SignUpPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
+    return BlocListener<AuthBloc, AppAuthState>(
+      listenWhen: (prev, curr) =>
+          prev.pendingInviteCode != curr.pendingInviteCode &&
+          curr.pendingInviteCode != null &&
+          curr.pendingInviteCode!.isNotEmpty,
+      listener: (context, state) {
+        if (_inviteCtrl.text.trim() != state.pendingInviteCode) {
+          _inviteCtrl.text = state.pendingInviteCode!;
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Create Account')),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -190,6 +202,7 @@ class _SignUpPageState extends State<SignUpPage> {
           ),
         ),
       ),
+    ),
     );
   }
 }

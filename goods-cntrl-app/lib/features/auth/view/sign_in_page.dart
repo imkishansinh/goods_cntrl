@@ -110,6 +110,18 @@ class _SignInPageState extends State<SignInPage> {
                                   ),
                                 ),
                               ),
+                              IconButton(
+                                tooltip: 'Dismiss invite code',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.close,
+                                  size: 18,
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                ),
+                                onPressed: () => context
+                                    .read<AuthBloc>()
+                                    .add(const AppAuthInviteCodeCleared()),
+                              ),
                             ],
                           ),
                         ),

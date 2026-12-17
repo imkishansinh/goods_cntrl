@@ -42,13 +42,24 @@ String extractInviteCode(String raw) {
   if (trimmed.isEmpty) return '';
 
   final uri = Uri.tryParse(trimmed);
-  if (uri != null && uri.pathSegments.isNotEmpty) {
-    final inviteIdx = uri.pathSegments.indexOf('invite');
-    if (inviteIdx != -1 && inviteIdx + 1 < uri.pathSegments.length) {
-      return uri.pathSegments[inviteIdx + 1].trim().toUpperCase();
+  if (uri != null) {
+    final segments =
+        uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
+    final inviteIdx = segments.indexWhere((s) => s.toLowerCase() == 'invite');
+    if (inviteIdx != -1 && inviteIdx + 1 < segments.length) {
+      return segments[inviteIdx + 1].trim().toUpperCase();
     }
-    if (uri.scheme == 'goodsctrl' && uri.host == 'invite') {
-      return uri.pathSegments.first.trim().toUpperCase();
+    final scheme = uri.scheme.toLowerCase();
+    if ((scheme == 'goodscntrl' || scheme == 'goodsctrl') &&
+        uri.host.toLowerCase() == 'invite') {
+      if (segments.isNotEmpty) {
+        return segments.first.trim().toUpperCase();
+      }
+      final queryCode =
+          uri.queryParameters['code'] ?? uri.queryParameters['invite'];
+      if (queryCode != null && queryCode.trim().isNotEmpty) {
+        return queryCode.trim().toUpperCase();
+      }
     }
   }
   return trimmed.toUpperCase();

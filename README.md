@@ -1,4 +1,4 @@
-# GoodsCntrl (GoodsCtrl.com)
+# GoodsCntrl (GoodsCntrl.com)
 
 Multi-tenant B2B supply-chain and order-management platform connecting **Manufacturers → Distributors → Carpenters**.
 
