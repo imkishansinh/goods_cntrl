@@ -29,6 +29,8 @@ import '../../features/manufacturer/view/manufacturer_products_tab.dart';
 import '../../features/manufacturer/view/network_member_detail_page.dart';
 import '../../features/manufacturer/view/product_editor_page.dart';
 import '../../features/manufacturer/view/user_editor_page.dart';
+import '../../features/notifications/launcher/notifications_launcher.dart';
+import '../../features/notifications/view/notifications_page.dart';
 import '../../features/onboarding/flow/onboarding_flow.dart';
 import '../../features/onboarding/launcher/onboarding_launcher.dart';
 import '../../features/onboarding/view/invite_connect_page.dart';
@@ -62,6 +64,7 @@ String _roleHomeFor(UserType? userType) => switch (userType) {
 bool _isPreservableDeepLink(String loc) {
   return loc.startsWith('/orders/') ||
       loc == KycLauncher.routePath ||
+      loc == NotificationsLauncher.routePath ||
       loc.startsWith('/invite/connect/');
 }
 
@@ -321,6 +324,10 @@ GoRouter createAppRouter(
             ),
           );
         },
+      ),
+      GoRoute(
+        path: NotificationsLauncher.routePath,
+        builder: (_, _) => const NotificationsPage(),
       ),
 
       // Manufacturer Shell

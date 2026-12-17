@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "408108103440",
+    "project_id": "goodscntrl-app",
+    "storage_bucket": "goodscntrl-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:408108103440:android:e88f96b3bcf6a1cecc5795",
+        "android_client_info": {
+          "package_name": "com.goodscntrl.goods_cntrl"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGxJbLjLA2g_shHKNb6cyhb7Fp62lidR4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

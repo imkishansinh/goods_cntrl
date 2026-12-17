@@ -12,6 +12,7 @@ import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../notifications/view/notification_bell_button.dart';
 import '../navigation/manufacturer_navigator.dart';
 
 class ManufacturerOrdersTab extends StatefulWidget {
@@ -217,6 +218,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
       appBar: AppBar(
         title: const Text('Orders'),
         actions: [
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),

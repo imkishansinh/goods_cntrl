@@ -176,15 +176,15 @@ class _AadhaarUploadFormState extends State<AadhaarUploadForm> {
 
   Future<void> _pickPdf() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
-        withData: true,
       );
-      if (result == null || result.files.isEmpty || !mounted) return;
-      final file = result.files.first;
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) {
+      if (files.isEmpty || !mounted) return;
+      final file = files.first;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not read the selected PDF file.')),
         );

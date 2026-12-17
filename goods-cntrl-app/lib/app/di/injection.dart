@@ -5,11 +5,14 @@ import '../../core/widgets/qr_scanner_page.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/business_repository.dart';
 import '../../data/repositories/kyc_repository.dart';
+import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/product_repository.dart';
+import '../../data/services/push_notification_service.dart';
 import '../../data/services/supabase_auth_service.dart';
 import '../../data/services/supabase_business_service.dart';
 import '../../data/services/supabase_kyc_service.dart';
+import '../../data/services/supabase_notification_service.dart';
 import '../../data/services/supabase_order_service.dart';
 import '../../data/services/supabase_product_service.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
@@ -23,6 +26,8 @@ import '../../features/manufacturer/launcher/network_member_detail_launcher.dart
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
 import '../../features/manufacturer/navigation/manufacturer_navigator.dart';
+import '../../features/notifications/bloc/notification_cubit.dart';
+import '../../features/notifications/launcher/notifications_launcher.dart';
 import '../../features/onboarding/launcher/onboarding_launcher.dart';
 import '../../features/onboarding/navigation/onboarding_navigator.dart';
 import '../../features/orders/launcher/order_detail_launcher.dart';
@@ -51,6 +56,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<SupabaseKycService>(
     () => SupabaseKycService(getIt<SupabaseClient>()),
   );
+  getIt.registerLazySingleton<SupabaseNotificationService>(
+    () => SupabaseNotificationService(getIt<SupabaseClient>()),
+  );
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(
@@ -68,6 +76,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<KycRepository>(
     () => KycRepository(getIt<SupabaseKycService>()),
   );
+  getIt.registerLazySingleton<NotificationRepository>(
+    () => NotificationRepository(getIt<SupabaseNotificationService>()),
+  );
 
   // Launchers (sole entry points for flows)
   getIt.registerLazySingleton<QrScannerLauncher>(QrScannerLauncher.new);
@@ -83,6 +94,7 @@ void setupDependencies() {
   getIt.registerLazySingleton<CarpenterOrderLauncher>(CarpenterOrderLauncher.new);
   getIt.registerLazySingleton<OrderDetailLauncher>(OrderDetailLauncher.new);
   getIt.registerLazySingleton<KycLauncher>(KycLauncher.new);
+  getIt.registerLazySingleton<NotificationsLauncher>(NotificationsLauncher.new);
 
   // Feature Navigators
   getIt.registerLazySingleton<AuthNavigator>(
@@ -122,5 +134,15 @@ void setupDependencies() {
       businessRepository: getIt<BusinessRepository>(),
       kycRepository: getIt<KycRepository>(),
     )..add(const AppAuthCheckRequested()),
+  );
+
+  // Global NotificationCubit
+  getIt.registerLazySingleton<NotificationCubit>(
+    () => NotificationCubit(getIt<NotificationRepository>()),
+  );
+
+  // Push Notification Service (FCM + Local Notifications)
+  getIt.registerLazySingleton<PushNotificationService>(
+    () => PushNotificationService(getIt<NotificationRepository>()),
   );
 }

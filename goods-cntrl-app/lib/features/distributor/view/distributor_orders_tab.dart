@@ -14,6 +14,7 @@ import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
+import '../../notifications/view/notification_bell_button.dart';
 import '../navigation/distributor_navigator.dart';
 
 class DistributorOrdersTab extends StatefulWidget {
@@ -256,6 +257,7 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
       appBar: AppBar(
         title: const Text('Orders'),
         actions: [
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),

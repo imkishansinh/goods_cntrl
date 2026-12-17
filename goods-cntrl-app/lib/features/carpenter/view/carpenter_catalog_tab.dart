@@ -11,6 +11,7 @@ import '../../../data/repositories/product_repository.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
+import '../../notifications/view/notification_bell_button.dart';
 import '../navigation/carpenter_navigator.dart';
 
 class CarpenterCatalogTab extends StatefulWidget {
@@ -117,7 +118,10 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Explore Products')),
+      appBar: AppBar(
+        title: const Text('Explore Products'),
+        actions: const [NotificationBellButton()],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _startOrder(),
         icon: const Icon(Icons.add_shopping_cart),
