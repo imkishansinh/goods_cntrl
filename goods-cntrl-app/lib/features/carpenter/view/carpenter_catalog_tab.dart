@@ -7,9 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../data/repositories/product_repository.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
@@ -136,7 +138,14 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
-        title: const Text('Products'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Products'),
+            SizedBox(width: 8),
+            RoleBadgePill(role: UserType.carpenter),
+          ],
+        ),
         actions: const [NotificationBellButton()],
       ),
       floatingActionButton: FloatingActionButton.extended(

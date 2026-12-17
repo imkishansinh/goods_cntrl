@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../bloc/auth_bloc.dart';
 import '../navigation/auth_navigator.dart';
@@ -70,19 +71,23 @@ class _SignInPageState extends State<SignInPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.inventory_2_rounded,
-                      size: 56,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'GoodsCntrl',
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Center(
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Icon(
+                          Icons.inventory_2_rounded,
+                          size: 34,
+                          color: theme.colorScheme.onPrimary,
+                        ),
                       ),
-                      textAlign: TextAlign.center,
                     ),
+                    const SizedBox(height: 16),
+                    const GoodsCntrlWordmark(fontSize: 30),
                     const SizedBox(height: 6),
                     Text(
                       'Sign in to manage your supply chain & orders',

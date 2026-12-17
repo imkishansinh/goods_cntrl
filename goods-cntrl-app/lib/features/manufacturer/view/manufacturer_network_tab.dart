@@ -6,11 +6,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../navigation/manufacturer_navigator.dart';
@@ -130,7 +132,14 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
-        title: const Text('Network'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Network'),
+            SizedBox(width: 8),
+            RoleBadgePill(role: UserType.manufacturer),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',

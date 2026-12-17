@@ -4,9 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../data/repositories/product_repository.dart';
+import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../navigation/manufacturer_navigator.dart';
@@ -93,7 +95,14 @@ class _ManufacturerProductsTabState extends State<ManufacturerProductsTab> {
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
-        title: const Text('Products'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Products'),
+            SizedBox(width: 8),
+            RoleBadgePill(role: UserType.manufacturer),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(),
