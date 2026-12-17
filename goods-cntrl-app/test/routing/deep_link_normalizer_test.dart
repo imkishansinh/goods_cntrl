@@ -32,12 +32,20 @@ void main() {
       );
     });
 
-    test('normalizes custom scheme login-callback preserving query params', () {
+    test('normalizes custom scheme login-callback preserving query and fragment', () {
       expect(
         DeepLinkNormalizer.normalizeUri(
           Uri.parse('goodscntrl://login-callback?code=pkce-123'),
         ),
         '/login-callback?code=pkce-123',
+      );
+      expect(
+        DeepLinkNormalizer.normalizeUri(
+          Uri.parse(
+            'goodscntrl://login-callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+          ),
+        ),
+        '/login-callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
       );
       expect(
         DeepLinkNormalizer.normalizeUri(

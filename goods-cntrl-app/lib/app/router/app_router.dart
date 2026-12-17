@@ -8,6 +8,7 @@ import '../../core/widgets/profile_tab_view.dart';
 import '../../core/widgets/qr_scanner_page.dart';
 import '../../domain/enums/app_enums.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
+import '../../features/auth/view/login_callback_page.dart';
 import '../../features/auth/view/sign_in_page.dart';
 import '../../features/auth/view/sign_up_page.dart';
 import '../../features/carpenter/flow/carpenter_order_flow.dart';
@@ -194,9 +195,7 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: '/login-callback',
-        builder: (_, _) => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
+        builder: (_, state) => LoginCallbackPage(callbackUri: state.uri),
       ),
       GoRoute(
         path: '/invite',

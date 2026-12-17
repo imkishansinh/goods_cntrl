@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, AuthState;
 
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -46,6 +47,18 @@ final class AppAuthInviteCodeCleared extends AppAuthEvent {
 
 final class AppAuthSignOutRequested extends AppAuthEvent {
   const AppAuthSignOutRequested();
+}
+
+final class AppAuthErrorReceived extends AppAuthEvent {
+  const AppAuthErrorReceived(this.message);
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
+}
+
+final class AppAuthErrorCleared extends AppAuthEvent {
+  const AppAuthErrorCleared();
 }
 
 class AppAuthState extends Equatable {
@@ -135,10 +148,20 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
     on<AppAuthInviteCodeCaptured>(_onInviteCodeCaptured);
     on<AppAuthInviteCodeCleared>(_onInviteCodeCleared);
     on<AppAuthSignOutRequested>(_onSignOutRequested);
+    on<AppAuthErrorReceived>(_onErrorReceived);
+    on<AppAuthErrorCleared>(_onErrorCleared);
 
-    _authSub = _authRepository.onAuthStateChange.listen((_) {
-      add(const AppAuthCheckRequested());
-    });
+    _authSub = _authRepository.onAuthStateChange.listen(
+      (_) {
+        add(const AppAuthCheckRequested());
+      },
+      onError: (Object error, StackTrace _) {
+        final message = error is AuthException
+            ? error.message
+            : error.toString();
+        add(AppAuthErrorReceived(message));
+      },
+    );
   }
 
   final AuthRepository _authRepository;
@@ -285,6 +308,28 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
   ) async {
     await _authRepository.signOut();
     emit(const AppAuthState(status: AppAuthStatus.unauthenticated));
+  }
+
+  void _onErrorReceived(
+    AppAuthErrorReceived event,
+    Emitter<AppAuthState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        status: state.status == AppAuthStatus.unknown
+            ? AppAuthStatus.unauthenticated
+            : state.status,
+        errorMessage: event.message,
+      ),
+    );
+  }
+
+  void _onErrorCleared(
+    AppAuthErrorCleared event,
+    Emitter<AppAuthState> emit,
+  ) {
+    if (state.errorMessage == null) return;
+    emit(state.copyWith());
   }
 
   @override

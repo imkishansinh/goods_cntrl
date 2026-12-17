@@ -18,10 +18,13 @@ import 'package:goods_cntrl/domain/models/user_profile.dart';
 import 'package:goods_cntrl/features/auth/bloc/auth_bloc.dart';
 import 'package:goods_cntrl/features/auth/navigation/auth_navigator.dart';
 import 'package:goods_cntrl/features/onboarding/launcher/onboarding_launcher.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthState, User;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, AuthState, User;
 
 class _FakeAuthRepository implements AuthRepository {
   final _controller = StreamController<AuthState>.broadcast();
+
+  void emitAuthError(Object error) => _controller.addError(error);
 
   @override
   Stream<AuthState> get onAuthStateChange => _controller.stream;
@@ -354,6 +357,81 @@ void main() {
 
       expect(router.routeInformationProvider.value.uri.path, '/login-callback');
       expect(find.text('Link Not Found'), findsNothing);
+      expect(find.text('Verifying your email…'), findsOneWidget);
+
+      // Advance past timeout so no pending timer remains.
+      await tester.pump(const Duration(seconds: 11));
+      expect(find.text('Could Not Complete Verification'), findsOneWidget);
+      expect(find.text('Go to Sign In'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'expired login-callback link shows recovery UI and navigates to /sign-in',
+    (tester) async {
+      final authBloc = _TestAuthBloc(
+        authRepository: fakeAuthRepo,
+        businessRepository: fakeBusinessRepo,
+        kycRepository: fakeKycRepo,
+        initialState: const AppAuthState(status: AppAuthStatus.unauthenticated),
+      );
+      addTearDown(authBloc.close);
+
+      final router = await pumpRouter(
+        tester,
+        authBloc: authBloc,
+        initialLocation:
+            'goodscntrl://login-callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+      );
+
+      expect(router.routeInformationProvider.value.uri.path, '/login-callback');
+      expect(
+        find.text('Verification Link Expired or Already Used'),
+        findsOneWidget,
+      );
+      expect(find.text('Go to Sign In'), findsOneWidget);
+
+      await tester.tap(find.text('Go to Sign In'));
+      await tester.pumpAndSettle();
+
+      expect(router.routeInformationProvider.value.uri.path, '/sign-in');
+    },
+  );
+
+  testWidgets(
+    'auth stream error during login-callback stops spinner and shows recovery UI',
+    (tester) async {
+      final authBloc = _TestAuthBloc(
+        authRepository: fakeAuthRepo,
+        businessRepository: fakeBusinessRepo,
+        kycRepository: fakeKycRepo,
+        initialState: const AppAuthState(status: AppAuthStatus.unauthenticated),
+      );
+      addTearDown(authBloc.close);
+
+      final router = createAppRouter(
+        authBloc,
+        initialLocation: 'goodscntrl://login-callback?code=pkce-xyz',
+      );
+      await tester.pumpWidget(
+        BlocProvider<AuthBloc>.value(
+          value: authBloc,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Verifying your email…'), findsOneWidget);
+
+      fakeAuthRepo.emitAuthError(
+        const AuthException('Email link is invalid or has expired'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Verification Link Expired or Already Used'),
+        findsOneWidget,
+      );
+      expect(find.text('Go to Sign In'), findsOneWidget);
     },
   );
 }

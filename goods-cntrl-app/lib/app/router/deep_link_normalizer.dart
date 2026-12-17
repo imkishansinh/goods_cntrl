@@ -28,7 +28,7 @@ abstract final class DeepLinkNormalizer {
         return code != null ? '/invite/$code' : '/invite';
       }
       if (host == 'login-callback') {
-        return _appendQuery('/login-callback', uri.query);
+        return _appendQueryAndFragment('/login-callback', uri.query, uri.fragment);
       }
       if (host == 'orders') {
         if (segments.isNotEmpty) {
@@ -116,5 +116,17 @@ abstract final class DeepLinkNormalizer {
   static String _appendQuery(String path, String query) {
     if (query.isEmpty) return path;
     return '$path?$query';
+  }
+
+  static String _appendQueryAndFragment(
+    String path,
+    String query,
+    String fragment,
+  ) {
+    var result = _appendQuery(path, query);
+    if (fragment.isNotEmpty) {
+      result = '$result#$fragment';
+    }
+    return result;
   }
 }
