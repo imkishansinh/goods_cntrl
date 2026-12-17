@@ -50,39 +50,6 @@ abstract final class AppTheme {
     return _buildTheme(colorScheme);
   }
 
-  static ThemeData get dark {
-    final base = ColorScheme.fromSeed(
-      seedColor: primaryCobalt,
-      brightness: Brightness.dark,
-    );
-
-    final colorScheme = base.copyWith(
-      primary: const Color(0xFFA8C7FA),
-      onPrimary: const Color(0xFF002F6C),
-      primaryContainer: const Color(0xFF004596),
-      onPrimaryContainer: primaryContainerBlue,
-      secondary: const Color(0xFFB3C5E5),
-      onSecondary: const Color(0xFF1D2F49),
-      secondaryContainer: const Color(0xFF344662),
-      onSecondaryContainer: secondaryContainerSlate,
-      tertiary: const Color(0xFFFFB870),
-      onTertiary: const Color(0xFF4C2300),
-      tertiaryContainer: const Color(0xFF6D3500),
-      onTertiaryContainer: tertiaryContainerAmber,
-      surface: const Color(0xFF111318),
-      surfaceContainerLowest: const Color(0xFF181B22),
-      surfaceContainerLow: const Color(0xFF1B1F27),
-      surfaceContainer: const Color(0xFF212530),
-      surfaceContainerHigh: const Color(0xFF2B303D),
-      surfaceContainerHighest: const Color(0xFF353B4A),
-      onSurface: const Color(0xFFF1F3F9),
-      onSurfaceVariant: const Color(0xFFA6AEBF),
-      outlineVariant: const Color(0xFF313746),
-    );
-
-    return _buildTheme(colorScheme);
-  }
-
   static ThemeData _buildTheme(ColorScheme colorScheme) {
     return ThemeData(
       useMaterial3: true,

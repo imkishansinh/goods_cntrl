@@ -100,8 +100,6 @@ class _GoodsCntrlAppState extends State<GoodsCntrlApp> {
           title: 'GoodsCntrl',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.system,
           routerConfig: _router,
         ),
       ),
