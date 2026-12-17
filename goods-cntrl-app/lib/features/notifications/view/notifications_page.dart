@@ -44,14 +44,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
     '/manufacturer/orders',
     '/manufacturer/products',
     '/manufacturer/network',
-    '/manufacturer/profile',
     '/distributor/orders',
     '/distributor/payments',
     '/distributor/carpenters',
-    '/distributor/profile',
     '/carpenter/catalog',
     '/carpenter/orders',
-    '/carpenter/profile',
   };
 
   Future<void> _onTapNotification(AppNotification item) async {

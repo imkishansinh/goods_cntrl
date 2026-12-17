@@ -7,6 +7,7 @@ import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -128,6 +129,7 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const ProfileAvatarButton(),
         title: const Text('Network'),
         actions: [
           IconButton(

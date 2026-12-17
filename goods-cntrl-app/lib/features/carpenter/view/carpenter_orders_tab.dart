@@ -6,6 +6,7 @@ import '../../../app/di/injection.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -113,7 +114,8 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Orders'),
+        leading: const ProfileAvatarButton(),
+        title: const Text('Orders'),
         actions: [
           IconButton(
             tooltip: 'Refresh',

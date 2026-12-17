@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/auth_repository.dart';
@@ -102,6 +103,7 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
           content: TextField(
             controller: ctrl,
             maxLines: 3,
+            inputFormatters: [TextInputRules.addressOrNotesFormatter],
             decoration: const InputDecoration(
               labelText: 'Rejection Reason',
               hintText: 'e.g. Blurry Aadhaar photo, please re-upload',

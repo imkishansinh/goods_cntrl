@@ -38,6 +38,7 @@ import '../../features/onboarding/view/pending_approval_page.dart';
 import '../../features/orders/launcher/order_detail_launcher.dart';
 import '../../features/orders/view/order_detail_deep_link_page.dart';
 import '../../features/orders/view/order_detail_page.dart';
+import '../../features/products/view/product_detail_page.dart';
 import 'deep_link_normalizer.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
@@ -65,6 +66,7 @@ bool _isPreservableDeepLink(String loc) {
   return loc.startsWith('/orders/') ||
       loc == KycLauncher.routePath ||
       loc == NotificationsLauncher.routePath ||
+      loc == '/profile' ||
       loc.startsWith('/invite/connect/');
 }
 
@@ -329,6 +331,18 @@ GoRouter createAppRouter(
         path: NotificationsLauncher.routePath,
         builder: (_, _) => const NotificationsPage(),
       ),
+      GoRoute(
+        path: '/profile',
+        builder: (_, _) => const ProfileTabView(),
+      ),
+      GoRoute(
+        path: ProductDetailPage.routePath,
+        redirect: (_, state) =>
+            state.extra is ProductDetailArgs ? null : '/',
+        builder: (_, state) => ProductDetailPage(
+          args: state.extra! as ProductDetailArgs,
+        ),
+      ),
 
       // Manufacturer Shell
       StatefulShellRoute.indexedStack(
@@ -349,11 +363,6 @@ GoRouter createAppRouter(
               icon: Icon(Icons.groups_outlined),
               selectedIcon: Icon(Icons.groups),
               label: 'Network',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
             ),
           ],
         ),
@@ -382,14 +391,6 @@ GoRouter createAppRouter(
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/manufacturer/profile',
-                builder: (_, _) => const ProfileTabView(),
-              ),
-            ],
-          ),
         ],
       ),
 
@@ -412,11 +413,6 @@ GoRouter createAppRouter(
               icon: Icon(Icons.handyman_outlined),
               selectedIcon: Icon(Icons.handyman),
               label: 'Carpenters',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
             ),
           ],
         ),
@@ -445,14 +441,6 @@ GoRouter createAppRouter(
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/distributor/profile',
-                builder: (_, _) => const ProfileTabView(),
-              ),
-            ],
-          ),
         ],
       ),
 
@@ -471,11 +459,6 @@ GoRouter createAppRouter(
               selectedIcon: Icon(Icons.receipt_long),
               label: 'Orders',
             ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
-            ),
           ],
         ),
         branches: [
@@ -492,14 +475,6 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/carpenter/orders',
                 builder: (_, _) => const CarpenterOrdersTab(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/carpenter/profile',
-                builder: (_, _) => const ProfileTabView(),
               ),
             ],
           ),

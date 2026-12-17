@@ -5,6 +5,7 @@ import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -90,7 +91,10 @@ class _ManufacturerProductsTabState extends State<ManufacturerProductsTab> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Products')),
+      appBar: AppBar(
+        leading: const ProfileAvatarButton(),
+        title: const Text('Products'),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(),
         icon: const Icon(Icons.add),

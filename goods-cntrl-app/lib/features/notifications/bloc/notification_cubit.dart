@@ -259,11 +259,13 @@ class NotificationCubit extends Cubit<NotificationState> {
   Future<void> updatePreferences({
     bool? pushEnabled,
     bool? inAppEnabled,
+    Map<String, bool>? categoryPreferences,
   }) async {
     if (state.activeUserId == null) return;
     final optimistic = state.preferences.copyWith(
       pushEnabled: pushEnabled,
       inAppEnabled: inAppEnabled,
+      categoryPreferences: categoryPreferences,
     );
     emit(
       state.copyWith(
@@ -276,6 +278,7 @@ class NotificationCubit extends Cubit<NotificationState> {
       final saved = await _repository.updatePreferences(
         pushEnabled: pushEnabled,
         inAppEnabled: inAppEnabled,
+        categoryPreferences: categoryPreferences,
       );
       if (!isClosed) {
         emit(
@@ -296,6 +299,13 @@ class NotificationCubit extends Cubit<NotificationState> {
       }
       await loadPreferences();
     }
+  }
+
+  Future<void> toggleCategoryPreference(String category, bool enabled) async {
+    final updated = Map<String, bool>.from(
+      state.preferences.categoryPreferences,
+    )..[category] = enabled;
+    await updatePreferences(categoryPreferences: updated);
   }
 
   Future<String?> sendTestNotification({

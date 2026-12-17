@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -200,6 +202,7 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: notesCtrl,
+                    inputFormatters: [TextInputRules.addressOrNotesFormatter],
                     decoration: const InputDecoration(
                       labelText: 'Payment Notes (Optional)',
                       hintText: 'e.g. Pending ₹12,500',
@@ -255,6 +258,7 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const ProfileAvatarButton(),
         title: const Text('Orders'),
         actions: [
           const NotificationBellButton(),

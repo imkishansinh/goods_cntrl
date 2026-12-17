@@ -8,6 +8,8 @@ class Product extends Equatable {
     this.description,
     this.sku,
     this.unit,
+    this.dimension,
+    this.thickness,
     this.pdfUrl,
     this.isActive = true,
     this.manufacturerName,
@@ -20,6 +22,8 @@ class Product extends Equatable {
   final String? description;
   final String? sku;
   final String? unit;
+  final String? dimension;
+  final String? thickness;
   final String? pdfUrl;
   final bool isActive;
   final String? manufacturerName;
@@ -36,6 +40,8 @@ class Product extends Equatable {
       description: json['description'] as String?,
       sku: json['sku'] as String?,
       unit: json['unit'] as String?,
+      dimension: json['dimension'] as String?,
+      thickness: json['thickness'] as String?,
       pdfUrl: json['pdf_url'] as String?,
       isActive: json['is_active'] as bool? ?? true,
       manufacturerName: businessMap?['business_name'] as String?,
@@ -53,6 +59,8 @@ class Product extends Equatable {
         description,
         sku,
         unit,
+        dimension,
+        thickness,
         pdfUrl,
         isActive,
         manufacturerName,

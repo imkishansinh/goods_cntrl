@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -313,6 +314,7 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
                   TextField(
                     controller: _codeCtrl,
                     textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [TextInputRules.codeFormatter],
                     decoration: InputDecoration(
                       labelText: 'Business Invite Code',
                       hintText: 'e.g. GC-8F3K2A',
@@ -574,6 +576,7 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             TextFormField(
               controller: _firstCtrl,
               textCapitalization: TextCapitalization.words,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'First Name *'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
@@ -581,6 +584,7 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             TextFormField(
               controller: _lastCtrl,
               textCapitalization: TextCapitalization.words,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Last Name *'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
@@ -588,6 +592,7 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             TextFormField(
               controller: _nickCtrl,
               textCapitalization: TextCapitalization.words,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Nick Name (Optional)'),
             ),
             const SizedBox(height: 12),
@@ -616,6 +621,7 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             TextFormField(
               controller: _addressCtrl,
               maxLines: 2,
+              inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
                 labelText: 'Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),
@@ -777,6 +783,7 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
             TextFormField(
               controller: _businessNameCtrl,
               textCapitalization: TextCapitalization.words,
+              inputFormatters: [TextInputRules.businessOrProductNameFormatter],
               decoration: const InputDecoration(
                 labelText: 'Business Name *',
                 prefixIcon: Icon(Icons.storefront_outlined),
@@ -787,6 +794,7 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
             TextFormField(
               controller: _businessAddressCtrl,
               maxLines: 3,
+              inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
                 labelText: 'Business Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),

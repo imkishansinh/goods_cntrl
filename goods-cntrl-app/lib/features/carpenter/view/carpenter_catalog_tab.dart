@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../../notifications/view/notification_bell_button.dart';
+import '../../products/view/product_detail_page.dart';
 import '../navigation/carpenter_navigator.dart';
 
 class CarpenterCatalogTab extends StatefulWidget {
@@ -94,6 +97,19 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
     }
   }
 
+  Future<void> _openProductDetail(Product product) async {
+    final shouldOrder = await context.push<bool>(
+      ProductDetailPage.routePath,
+      extra: ProductDetailArgs(
+        product: product,
+        showOrderAction: true,
+      ),
+    );
+    if (shouldOrder == true && mounted) {
+      await _startOrder(product);
+    }
+  }
+
   Future<void> _startOrder([Product? initialProduct]) async {
     final allowed = await ensureKycVerifiedOrPrompt(
       context,
@@ -119,7 +135,8 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Explore Products'),
+        leading: const ProfileAvatarButton(),
+        title: const Text('Products'),
         actions: const [NotificationBellButton()],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -179,6 +196,7 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                         ),
                         itemBuilder: (context, product, _) => Card(
                           child: ListTile(
+                            onTap: () => _openProductDetail(product),
                             title: Text(
                               product.name,
                               style: const TextStyle(

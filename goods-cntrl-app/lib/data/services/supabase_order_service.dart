@@ -10,7 +10,7 @@ class SupabaseOrderService {
 
   static const _selectWithGuest = '''
     *,
-    order_items(*, products(name, unit)),
+    order_items(*, products(name, unit, sku, dimension, thickness)),
     manufacturer:businesses!orders_manufacturer_business_id_fkey(business_name),
     distributor:businesses!orders_distributor_business_id_fkey(business_name),
     carpenter:profiles!orders_carpenter_user_id_fkey(first_name, last_name, mobile),
@@ -20,7 +20,7 @@ class SupabaseOrderService {
   /// Distributor query intentionally excludes order_guests/guests (also blocked by RLS).
   static const _selectWithoutGuest = '''
     *,
-    order_items(*, products(name, unit)),
+    order_items(*, products(name, unit, sku, dimension, thickness)),
     manufacturer:businesses!orders_manufacturer_business_id_fkey(business_name),
     distributor:businesses!orders_distributor_business_id_fkey(business_name),
     carpenter:profiles!orders_carpenter_user_id_fkey(first_name, last_name, mobile)

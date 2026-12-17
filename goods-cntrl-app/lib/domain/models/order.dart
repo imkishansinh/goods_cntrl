@@ -51,6 +51,9 @@ class OrderItemModel extends Equatable {
     required this.quantity,
     this.productName,
     this.productUnit,
+    this.productSku,
+    this.productDimension,
+    this.productThickness,
     this.unitNote,
   });
 
@@ -60,6 +63,9 @@ class OrderItemModel extends Equatable {
   final double quantity;
   final String? productName;
   final String? productUnit;
+  final String? productSku;
+  final String? productDimension;
+  final String? productThickness;
   final String? unitNote;
 
   String get formattedQuantity {
@@ -79,6 +85,9 @@ class OrderItemModel extends Equatable {
       quantity: (json['quantity'] as num).toDouble(),
       productName: productMap?['name'] as String?,
       productUnit: productMap?['unit'] as String?,
+      productSku: productMap?['sku'] as String?,
+      productDimension: productMap?['dimension'] as String?,
+      productThickness: productMap?['thickness'] as String?,
       unitNote: json['unit_note'] as String?,
     );
   }
@@ -91,6 +100,9 @@ class OrderItemModel extends Equatable {
         quantity,
         productName,
         productUnit,
+        productSku,
+        productDimension,
+        productThickness,
         unitNote,
       ];
 }

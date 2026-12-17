@@ -4,30 +4,32 @@ This document captures the next phase of work now that the **GoodsCntrl** notifi
 
 ---
 
-## 1. Proposed Business Event Notification Matrix
+## 1. Business Event Notification Matrix (Implemented in `202612170003_notifications_business_events.sql`)
 
-Every event below can be wired cleanly using the existing SQL helpers:
+Every event below is wired via database triggers using the SQL helpers:
 - `public.enqueue_notification(p_recipient_user_id, p_event_type, p_title, p_body, p_category, p_data, p_deep_link, p_business_id)`
 - `public.enqueue_business_notification(p_business_id, p_roles, p_event_type, p_title, p_body, p_category, p_data, p_deep_link, p_exclude_user_id)`
 
+> **Scope note (v1.1 initial release):** Accountant roles (`MA`, `DA`) are intentionally excluded from business notifications; only Manufacturer Owners (`MO`), Distributor Owners (`DO`), and Carpenters are notified.
+
 | Category | Event Type | Trigger Source | Recipients | Deep Link |
 | :--- | :--- | :--- | :--- | :--- |
-| **`orders`** | `order.created` | `AFTER INSERT` on `public.orders` (or inside `create_order_with_items` / `create_distributor_order_with_items`) | Manufacturer (`MO`, `MA`) for Distributor orders; Distributor (`DO`, `DA`) + Manufacturer (`MO`, `MA`) for Carpenter orders (excluding actor) | `/orders/<order_id>` |
-| **`orders`** | `order.status_changed` | `AFTER UPDATE OF status` on `public.orders` | Downstream/upstream stakeholders (Distributor `DO`/`DA`, Carpenter if carpenter order, excluding actor) | `/orders/<order_id>` |
-| **`payments`** | `payment.marked_paid` | `AFTER UPDATE OF payment_status` on `public.orders` | Manufacturer (`MO`, `MA`) or Distributor (`DO`, `DA`) depending on order type (excluding actor) | `/orders/<order_id>` |
+| **`orders`** | `order.created` | `AFTER INSERT` on `public.orders` | Manufacturer Owner (`MO`) for Distributor orders; Distributor Owner (`DO`) + Manufacturer Owner (`MO`) for Carpenter orders (excluding actor) | `/orders/<order_id>` |
+| **`orders`** | `order.status_changed` | `AFTER UPDATE OF status` on `public.orders` | Downstream/upstream stakeholders (Manufacturer `MO`, Distributor `DO`, Carpenter if carpenter order — excluding actor) | `/orders/<order_id>` |
+| **`payments`** | `payment.marked_paid` | `AFTER UPDATE OF payment_status` on `public.orders` (`PAID`) | Manufacturer `MO` / Distributor `DO` (Distributor order) or Distributor `DO` / Carpenter (Carpenter order) — excluding actor | `/orders/<order_id>` |
 | **`network`** | `network.distributor_requested` | `AFTER INSERT` on `public.manufacturer_distributors` (`status = 'PENDING'`) | Manufacturer Owners (`MO`) | `/manufacturer/network` |
 | **`network`** | `network.distributor_approved` / `rejected` | `AFTER UPDATE OF status` on `public.manufacturer_distributors` | Distributor Owners (`DO`) | `/distributor/orders` |
 | **`network`** | `network.carpenter_joined` | `AFTER INSERT` on `public.distributor_carpenters` | Distributor Owners (`DO`) | `/distributor/carpenters` |
-| **`kyc`** | `kyc.submitted` | `AFTER INSERT OR UPDATE` on `public.user_kyc` (`status = 'SUBMITTED'`) | Connected active Manufacturer Owners (`MO`) | `/manufacturer/network` |
+| **`kyc`** | `kyc.submitted` | `AFTER INSERT` / `AFTER UPDATE` on `public.user_kyc` (`status = 'SUBMITTED'`) | Connected active Manufacturer Owners (`MO`) | `/manufacturer/network` |
 | **`kyc`** | `kyc.verified` / `kyc.rejected` | `AFTER UPDATE OF status` on `public.user_kyc` | Submitting Distributor or Carpenter | `/kyc` |
 | **`account`** | `account.manufacturer_approved` | `AFTER UPDATE OF status` on `public.businesses` (`PENDING → ACTIVE`) | Manufacturer Owner (`MO`) | `/manufacturer/orders` |
 
 ---
 
-## 2. Category-Level User Preferences (UI Enhancement)
+## 2. Notification Preferences (Backend Ready, UI Deferred)
 
-`public.notification_preferences.category_preferences` (`jsonb`) is already stored and enforced by the `send-push-notification` Edge Function.
-- Add optional per-category switches in `ProfileTabView` (**Orders**, **Payments**, **Network**, **KYC**) so users can mute noisy categories without turning off all push notifications.
+`public.notification_preferences` (`push_enabled`, `in_app_enabled`, `category_preferences` `jsonb`) is stored in Supabase, wired through `NotificationCubit` (`updatePreferences` / `toggleCategoryPreference`), and enforced by the `send-push-notification` Edge Function.
+- The Notifications settings card was intentionally removed from `ProfileTabView` to keep the Profile screen clean for the initial v1.1 release; a dedicated Notification Settings screen/card can be added later with zero backend changes.
 
 ---
 

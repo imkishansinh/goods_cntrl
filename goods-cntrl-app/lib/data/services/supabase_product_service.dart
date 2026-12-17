@@ -43,6 +43,8 @@ class SupabaseProductService {
     String? description,
     String? sku,
     String? unit,
+    String? dimension,
+    String? thickness,
     String? pdfUrl,
   }) async {
     try {
@@ -56,6 +58,12 @@ class SupabaseProductService {
                 : null,
             'sku': (sku != null && sku.trim().isNotEmpty) ? sku.trim() : null,
             'unit': (unit != null && unit.trim().isNotEmpty) ? unit.trim() : null,
+            'dimension': (dimension != null && dimension.trim().isNotEmpty)
+                ? dimension.trim()
+                : null,
+            'thickness': (thickness != null && thickness.trim().isNotEmpty)
+                ? thickness.trim()
+                : null,
             'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
                 ? pdfUrl.trim()
                 : null,
@@ -73,6 +81,8 @@ class SupabaseProductService {
     String? description,
     String? sku,
     String? unit,
+    String? dimension,
+    String? thickness,
     String? pdfUrl,
     required bool isActive,
   }) async {
@@ -86,6 +96,12 @@ class SupabaseProductService {
                 : null,
             'sku': (sku != null && sku.trim().isNotEmpty) ? sku.trim() : null,
             'unit': (unit != null && unit.trim().isNotEmpty) ? unit.trim() : null,
+            'dimension': (dimension != null && dimension.trim().isNotEmpty)
+                ? dimension.trim()
+                : null,
+            'thickness': (thickness != null && thickness.trim().isNotEmpty)
+                ? thickness.trim()
+                : null,
             'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
                 ? pdfUrl.trim()
                 : null,

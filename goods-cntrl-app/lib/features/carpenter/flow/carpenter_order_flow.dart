@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -14,6 +15,7 @@ import '../../../data/repositories/product_repository.dart';
 import '../../../domain/models/business.dart';
 import '../../../domain/models/order.dart';
 import '../../../domain/models/product.dart';
+import '../../products/view/product_detail_page.dart';
 import '../launcher/carpenter_order_launcher.dart';
 
 class _CarpenterOrderState extends Equatable {
@@ -283,6 +285,12 @@ class _SelectDistributorAndItemsStepState
                                     final qty = _cart[product.id]?.quantity ?? 0;
                                     return Card(
                                       child: ListTile(
+                                        onTap: () => context.push(
+                                          ProductDetailPage.routePath,
+                                          extra: ProductDetailArgs(
+                                            product: product,
+                                          ),
+                                        ),
                                         title: Text(
                                           product.name,
                                           style: const TextStyle(
@@ -412,6 +420,7 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
             TextFormField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(
                 labelText: 'Guest / Customer Name (Optional)',
               ),
@@ -428,6 +437,7 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
             TextFormField(
               controller: _addressCtrl,
               maxLines: 2,
+              inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
                 labelText: 'Guest Site Address (Optional)',
                 prefixIcon: Icon(Icons.location_on_outlined),
@@ -455,6 +465,7 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
             TextFormField(
               controller: _orderNotesCtrl,
               maxLines: 2,
+              inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
                 labelText: 'Order Notes for Distributor (Optional)',
               ),

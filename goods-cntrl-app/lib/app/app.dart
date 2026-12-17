@@ -23,14 +23,11 @@ class _GoodsCntrlAppState extends State<GoodsCntrlApp> {
     '/manufacturer/orders',
     '/manufacturer/products',
     '/manufacturer/network',
-    '/manufacturer/profile',
     '/distributor/orders',
     '/distributor/payments',
     '/distributor/carpenters',
-    '/distributor/profile',
     '/carpenter/catalog',
     '/carpenter/orders',
-    '/carpenter/profile',
   };
 
   late final AuthBloc _authBloc;

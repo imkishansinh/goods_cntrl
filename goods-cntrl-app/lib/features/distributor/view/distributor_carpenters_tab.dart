@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../domain/models/business.dart';
@@ -83,7 +84,8 @@ class _DistributorCarpentersTabState extends State<DistributorCarpentersTab> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Carpenters'),
+        leading: const ProfileAvatarButton(),
+        title: const Text('Carpenters'),
         actions: [
           IconButton(
             tooltip: 'Refresh',

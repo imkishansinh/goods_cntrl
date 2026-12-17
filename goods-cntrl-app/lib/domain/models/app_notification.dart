@@ -103,6 +103,9 @@ class NotificationPreferences extends Equatable {
   final bool inAppEnabled;
   final Map<String, bool> categoryPreferences;
 
+  bool isCategoryEnabled(String category) =>
+      categoryPreferences[category] ?? true;
+
   NotificationPreferences copyWith({
     bool? pushEnabled,
     bool? inAppEnabled,

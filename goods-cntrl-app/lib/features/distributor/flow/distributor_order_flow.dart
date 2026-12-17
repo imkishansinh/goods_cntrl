@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
@@ -17,6 +18,7 @@ import '../../../domain/models/business.dart';
 import '../../../domain/models/order.dart';
 import '../../../domain/models/product.dart';
 import '../../../domain/models/user_profile.dart';
+import '../../products/view/product_detail_page.dart';
 import '../launcher/distributor_order_launcher.dart';
 
 class _DistributorOrderState extends Equatable {
@@ -513,6 +515,9 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
                               return TextField(
                                 controller: _notesCtrl,
                                 maxLines: 2,
+                                inputFormatters: [
+                                  TextInputRules.addressOrNotesFormatter,
+                                ],
                                 decoration: const InputDecoration(
                                   labelText: 'Order Notes (Optional)',
                                 ),
@@ -522,6 +527,10 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
                             final qty = _cart[product.id]?.quantity ?? 0;
                             return Card(
                               child: ListTile(
+                                onTap: () => context.push(
+                                  ProductDetailPage.routePath,
+                                  extra: ProductDetailArgs(product: product),
+                                ),
                                 title: Text(
                                   product.name,
                                   style: const TextStyle(fontWeight: FontWeight.w600),

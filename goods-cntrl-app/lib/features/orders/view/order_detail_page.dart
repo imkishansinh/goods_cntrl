@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -165,6 +166,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: notesCtrl,
+                    inputFormatters: [TextInputRules.addressOrNotesFormatter],
                     decoration: const InputDecoration(
                       labelText: 'Payment Notes (Optional)',
                       hintText: 'e.g. Pending ₹12,500',
@@ -441,6 +443,58 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
+                                  if ((_order.items[i].productDimension != null &&
+                                          _order.items[i].productDimension!
+                                              .trim()
+                                              .isNotEmpty) ||
+                                      (_order.items[i].productThickness != null &&
+                                          _order.items[i].productThickness!
+                                              .trim()
+                                              .isNotEmpty) ||
+                                      (_order.items[i].productSku != null &&
+                                          _order.items[i].productSku!
+                                              .trim()
+                                              .isNotEmpty)) ...[
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        if (_order.items[i].productDimension !=
+                                                null &&
+                                            _order.items[i].productDimension!
+                                                .trim()
+                                                .isNotEmpty)
+                                          _SpecPill(
+                                            icon: Icons.straighten_outlined,
+                                            label: _order
+                                                .items[i].productDimension!
+                                                .trim(),
+                                          ),
+                                        if (_order.items[i].productThickness !=
+                                                null &&
+                                            _order.items[i].productThickness!
+                                                .trim()
+                                                .isNotEmpty)
+                                          _SpecPill(
+                                            icon: Icons.layers_outlined,
+                                            label: _order
+                                                .items[i].productThickness!
+                                                .trim(),
+                                          ),
+                                        if (_order.items[i].productSku !=
+                                                null &&
+                                            _order.items[i].productSku!
+                                                .trim()
+                                                .isNotEmpty)
+                                          _SpecPill(
+                                            icon: Icons.tag_outlined,
+                                            label: _order.items[i].productSku!
+                                                .trim(),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                   if (_order.items[i].unitNote != null &&
                                       _order.items[i].unitNote!
                                           .trim()
@@ -773,6 +827,39 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _SpecPill extends StatelessWidget {
+  const _SpecPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

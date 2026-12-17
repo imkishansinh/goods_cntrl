@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../launcher/user_editor_launcher.dart';
@@ -146,18 +147,21 @@ class _UserEditorPageState extends State<UserEditorPage> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _firstCtrl,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'First Name *'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _lastCtrl,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Last Name *'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _nickCtrl,
+              inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Nick Name'),
             ),
             const SizedBox(height: 12),
@@ -172,6 +176,7 @@ class _UserEditorPageState extends State<UserEditorPage> {
             TextFormField(
               controller: _addressCtrl,
               maxLines: 3,
+              inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
                 labelText: 'Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),

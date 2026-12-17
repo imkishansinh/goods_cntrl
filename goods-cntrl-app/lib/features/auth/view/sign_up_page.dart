@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/utils/text_input_rules.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../bloc/auth_bloc.dart';
 import '../navigation/auth_navigator.dart';
@@ -129,6 +130,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 TextFormField(
                   controller: _inviteCtrl,
                   textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [TextInputRules.codeFormatter],
                   decoration: InputDecoration(
                     labelText: 'Invite Code (Optional for Manufacturers)',
                     hintText: 'e.g. GC-8F3K2A',

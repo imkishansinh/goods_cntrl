@@ -7,6 +7,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/utils/date_buckets.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
+import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
@@ -120,7 +121,8 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Payment Reminders'),
+        leading: const ProfileAvatarButton(),
+        title: const Text('Reminders'),
         actions: [
           IconButton(
             tooltip: 'Refresh',

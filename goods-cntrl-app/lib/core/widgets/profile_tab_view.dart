@@ -5,12 +5,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../app/di/injection.dart';
 import '../../core/errors/failures.dart';
+import '../../core/utils/text_input_rules.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/business_repository.dart';
 import '../../domain/enums/app_enums.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
-import '../../features/notifications/bloc/notification_cubit.dart';
 import '../../features/notifications/view/notification_bell_button.dart';
 import 'business_qr_dialog.dart';
 import 'qr_scanner_page.dart';
@@ -31,40 +31,6 @@ class _ProfileTabViewState extends State<ProfileTabView> {
   final _kycLauncher = getIt<KycLauncher>();
   bool _uploadingPhoto = false;
   bool _updatingKycPolicy = false;
-  bool _sendingTestNotification = false;
-
-  Future<void> _sendTestNotification(UserType userType) async {
-    setState(() => _sendingTestNotification = true);
-    try {
-      final deepLink = switch (userType) {
-        UserType.manufacturer => '/manufacturer/orders',
-        UserType.distributor => '/distributor/orders',
-        UserType.carpenter => '/carpenter/orders',
-        _ => '/notifications',
-      };
-      final id = await context.read<NotificationCubit>().sendTestNotification(
-            deepLink: deepLink,
-          );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            id != null
-                ? 'Test notification sent! Tap the bell icon to view it.'
-                : 'In-App notifications are turned off in your preferences.',
-          ),
-        ),
-      );
-    } on AppFailure catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _sendingTestNotification = false);
-    }
-  }
 
   Future<void> _updateKycPolicy(String businessId, KycPolicy policy) async {
     setState(() => _updatingKycPolicy = true);
@@ -140,6 +106,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
         content: TextField(
           controller: codeCtrl,
           textCapitalization: TextCapitalization.characters,
+          inputFormatters: [TextInputRules.codeFormatter],
           decoration: InputDecoration(
             labelText: 'Business Invite Code',
             hintText: 'e.g. GC-8F3K2A',
@@ -327,27 +294,27 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => _kycLauncher.launch(
-                          context,
-                          KycArgs(
-                            policy: authState.kycContext.effectivePolicy,
-                            existingKyc: authState.kycContext.kyc,
+                    if (!authState.kycContext.isVerified) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => _kycLauncher.launch(
+                            context,
+                            KycArgs(
+                              policy: authState.kycContext.effectivePolicy,
+                              existingKyc: authState.kycContext.kyc,
+                            ),
+                          ),
+                          icon: const Icon(Icons.badge_outlined, size: 18),
+                          label: Text(
+                            authState.kycContext.kyc == null
+                                ? 'Upload Aadhaar KYC'
+                                : 'Update Aadhaar KYC',
                           ),
                         ),
-                        icon: const Icon(Icons.badge_outlined, size: 18),
-                        label: Text(
-                          authState.kycContext.kyc == null
-                              ? 'Upload Aadhaar KYC'
-                              : authState.kycContext.isVerified
-                                  ? 'View KYC Status'
-                                  : 'Update Aadhaar KYC',
-                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -443,85 +410,6 @@ class _ProfileTabViewState extends State<ProfileTabView> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Builder(
-            builder: (context) {
-              final notifState = context.watch<NotificationCubit>().state;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.notifications_outlined, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Notifications',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('In-App Notifications'),
-                        subtitle: const Text(
-                          'Show live alerts & updates in your notification inbox',
-                        ),
-                        value: notifState.preferences.inAppEnabled,
-                        onChanged: notifState.updatingPreferences
-                            ? null
-                            : (val) => context
-                                .read<NotificationCubit>()
-                                .updatePreferences(inAppEnabled: val),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Push Notifications'),
-                        subtitle: const Text(
-                          'Receive mobile push alerts when the app is closed',
-                        ),
-                        value: notifState.preferences.pushEnabled,
-                        onChanged: notifState.updatingPreferences
-                            ? null
-                            : (val) => context
-                                .read<NotificationCubit>()
-                                .updatePreferences(pushEnabled: val),
-                      ),
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: _sendingTestNotification
-                              ? null
-                              : () => _sendTestNotification(profile.userType),
-                          icon: _sendingTestNotification
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.notifications_active_outlined,
-                                  size: 18,
-                                ),
-                          label: const Text('Send Test Notification'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
           const SizedBox(height: 24),
           FilledButton.tonalIcon(
             onPressed: () =>

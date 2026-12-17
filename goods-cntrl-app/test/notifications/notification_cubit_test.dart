@@ -201,6 +201,20 @@ void main() {
       expect(repo.prefs.pushEnabled, isFalse);
     });
 
+    test('toggleCategoryPreference persists per-category push settings', () async {
+      await cubit.startForUser('user-1');
+      expect(cubit.state.preferences.isCategoryEnabled('orders'), isTrue);
+
+      await cubit.toggleCategoryPreference('orders', false);
+      expect(cubit.state.preferences.isCategoryEnabled('orders'), isFalse);
+      expect(cubit.state.preferences.isCategoryEnabled('payments'), isTrue);
+      expect(repo.prefs.categoryPreferences['orders'], isFalse);
+
+      await cubit.toggleCategoryPreference('orders', true);
+      expect(cubit.state.preferences.isCategoryEnabled('orders'), isTrue);
+      expect(repo.prefs.categoryPreferences['orders'], isTrue);
+    });
+
     test('stop unsubscribes Realtime channel and resets state cleanly', () async {
       repo.unreadCount = 5;
       await cubit.startForUser('user-1');

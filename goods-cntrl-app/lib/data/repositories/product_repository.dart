@@ -47,6 +47,8 @@ class ProductRepository {
     String? description,
     String? sku,
     String? unit,
+    String? dimension,
+    String? thickness,
     String? pdfUrl,
   }) async {
     final json = await _service.createProduct(
@@ -55,6 +57,8 @@ class ProductRepository {
       description: description,
       sku: sku,
       unit: unit,
+      dimension: dimension,
+      thickness: thickness,
       pdfUrl: pdfUrl,
     );
     return Product.fromJson(json);
@@ -66,6 +70,8 @@ class ProductRepository {
     String? description,
     String? sku,
     String? unit,
+    String? dimension,
+    String? thickness,
     String? pdfUrl,
     required bool isActive,
   }) async {
@@ -75,6 +81,8 @@ class ProductRepository {
       description: description,
       sku: sku,
       unit: unit,
+      dimension: dimension,
+      thickness: thickness,
       pdfUrl: pdfUrl,
       isActive: isActive,
     );
