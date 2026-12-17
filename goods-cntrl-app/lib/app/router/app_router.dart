@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/goods_cntrl_brand.dart';
 import '../../core/widgets/profile_tab_view.dart';
 import '../../core/widgets/qr_scanner_page.dart';
 import '../../domain/enums/app_enums.dart';
@@ -185,15 +186,11 @@ GoRouter createAppRouter(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
+        builder: (_, _) => const _BrandedSplashPage(),
       ),
       GoRoute(
         path: '/splash',
-        builder: (_, _) => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
+        builder: (_, _) => const _BrandedSplashPage(),
       ),
       GoRoute(
         path: '/login-callback',
@@ -482,6 +479,49 @@ GoRouter createAppRouter(
       ),
     ],
   );
+}
+
+class _BrandedSplashPage extends StatelessWidget {
+  const _BrandedSplashPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(
+                Icons.inventory_2_rounded,
+                size: 34,
+                color: colorScheme.onPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const GoodsCntrlWordmark(fontSize: 28),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RouteNotFoundPage extends StatelessWidget {
