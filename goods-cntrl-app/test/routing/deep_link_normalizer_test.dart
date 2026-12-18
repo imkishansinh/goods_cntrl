@@ -183,4 +183,53 @@ void main() {
       expect(extractInviteCode('   '), '');
     });
   });
+
+  group('Reward QR deep links', () {
+    test('normalizes custom scheme and HTTPS reward links', () {
+      expect(
+        DeepLinkNormalizer.normalizeUri(
+          Uri.parse('goodscntrl://reward/abc123def456'),
+        ),
+        '/reward/ABC123DEF456',
+      );
+      expect(
+        DeepLinkNormalizer.normalizeUri(
+          Uri.parse('https://go.goodscntrl.com/reward/abc123def456/'),
+        ),
+        '/reward/ABC123DEF456',
+      );
+      expect(
+        DeepLinkNormalizer.normalizeUri(
+          Uri.parse('https://go.goodscntrl.com/reward?token=abc123def456'),
+        ),
+        '/reward/ABC123DEF456',
+      );
+      expect(
+        DeepLinkNormalizer.normalizeUri(
+          Uri.parse('/reward/ABC123DEF456'),
+        ),
+        isNull,
+      );
+    });
+
+    test('extractRewardTokenFromRaw handles URLs, custom schemes, and raw tokens', () {
+      expect(
+        DeepLinkNormalizer.extractRewardTokenFromRaw(
+          'https://go.goodscntrl.com/reward/4f8a9c2e1b7d0a3e6f12',
+        ),
+        '4F8A9C2E1B7D0A3E6F12',
+      );
+      expect(
+        DeepLinkNormalizer.extractRewardTokenFromRaw(
+          'goodscntrl://reward/4f8a9c2e1b7d0a3e6f12',
+        ),
+        '4F8A9C2E1B7D0A3E6F12',
+      );
+      expect(
+        DeepLinkNormalizer.extractRewardTokenFromRaw('4f8a9c2e1b7d0a3e6f12'),
+        '4F8A9C2E1B7D0A3E6F12',
+      );
+      expect(DeepLinkNormalizer.extractRewardTokenFromRaw('   '), isNull);
+    });
+  });
 }

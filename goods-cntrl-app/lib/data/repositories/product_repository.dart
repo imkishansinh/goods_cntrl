@@ -50,6 +50,7 @@ class ProductRepository {
     String? dimension,
     String? thickness,
     String? pdfUrl,
+    int rewardPoints = 0,
   }) async {
     final json = await _service.createProduct(
       manufacturerBusinessId: manufacturerBusinessId,
@@ -60,6 +61,7 @@ class ProductRepository {
       dimension: dimension,
       thickness: thickness,
       pdfUrl: pdfUrl,
+      rewardPoints: rewardPoints,
     );
     return Product.fromJson(json);
   }
@@ -73,6 +75,7 @@ class ProductRepository {
     String? dimension,
     String? thickness,
     String? pdfUrl,
+    int? rewardPoints,
     required bool isActive,
   }) async {
     final json = await _service.updateProduct(
@@ -84,6 +87,7 @@ class ProductRepository {
       dimension: dimension,
       thickness: thickness,
       pdfUrl: pdfUrl,
+      rewardPoints: rewardPoints,
       isActive: isActive,
     );
     return Product.fromJson(json);

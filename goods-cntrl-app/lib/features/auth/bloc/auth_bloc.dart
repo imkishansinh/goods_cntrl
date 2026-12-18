@@ -8,9 +8,11 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/kyc_repository.dart';
+import '../../../data/repositories/reward_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../../domain/models/kyc.dart';
+import '../../../domain/models/reward.dart';
 import '../../../domain/models/user_profile.dart';
 
 enum AppAuthStatus {
@@ -61,6 +63,14 @@ final class AppAuthErrorCleared extends AppAuthEvent {
   const AppAuthErrorCleared();
 }
 
+final class AppAuthRewardConfigUpdated extends AppAuthEvent {
+  const AppAuthRewardConfigUpdated(this.config);
+  final RewardProgramConfig config;
+
+  @override
+  List<Object?> get props => [config];
+}
+
 class AppAuthState extends Equatable {
   const AppAuthState({
     this.status = AppAuthStatus.unknown,
@@ -68,6 +78,7 @@ class AppAuthState extends Equatable {
     this.userBusinesses = const [],
     this.distributorConnections = const [],
     this.kycContext = const KycContext(),
+    this.rewardProgramConfig,
     this.pendingInviteCode,
     this.pendingReason,
     this.errorMessage,
@@ -78,6 +89,7 @@ class AppAuthState extends Equatable {
   final List<UserBusiness> userBusinesses;
   final List<ManufacturerDistributorConnection> distributorConnections;
   final KycContext kycContext;
+  final RewardProgramConfig? rewardProgramConfig;
   final String? pendingInviteCode;
   final String? pendingReason;
   final String? errorMessage;
@@ -91,6 +103,10 @@ class AppAuthState extends Equatable {
       (profile?.userType == UserType.distributor ||
           profile?.userType == UserType.carpenter) &&
       kycContext.shouldShowNudge;
+
+  bool get isRewardProgramAllowed =>
+      profile?.userType == UserType.manufacturer &&
+      rewardProgramConfig?.adminAllowed == true;
 
   Business? get primaryBusiness {
     for (final ub in userBusinesses) {
@@ -107,6 +123,7 @@ class AppAuthState extends Equatable {
     List<UserBusiness>? userBusinesses,
     List<ManufacturerDistributorConnection>? distributorConnections,
     KycContext? kycContext,
+    RewardProgramConfig? rewardProgramConfig,
     String? pendingInviteCode,
     bool clearPendingInviteCode = false,
     String? pendingReason,
@@ -118,6 +135,7 @@ class AppAuthState extends Equatable {
       userBusinesses: userBusinesses ?? this.userBusinesses,
       distributorConnections: distributorConnections ?? this.distributorConnections,
       kycContext: kycContext ?? this.kycContext,
+      rewardProgramConfig: rewardProgramConfig ?? this.rewardProgramConfig,
       pendingInviteCode:
           clearPendingInviteCode ? null : (pendingInviteCode ?? this.pendingInviteCode),
       pendingReason: pendingReason ?? this.pendingReason,
@@ -132,6 +150,7 @@ class AppAuthState extends Equatable {
         userBusinesses,
         distributorConnections,
         kycContext,
+        rewardProgramConfig,
         pendingInviteCode,
         pendingReason,
         errorMessage,
@@ -143,13 +162,15 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
     required this._authRepository,
     required this._businessRepository,
     required this._kycRepository,
-  })  : super(const AppAuthState()) {
+    this.rewardRepository,
+  }) : super(const AppAuthState()) {
     on<AppAuthCheckRequested>(_onCheckRequested);
     on<AppAuthInviteCodeCaptured>(_onInviteCodeCaptured);
     on<AppAuthInviteCodeCleared>(_onInviteCodeCleared);
     on<AppAuthSignOutRequested>(_onSignOutRequested);
     on<AppAuthErrorReceived>(_onErrorReceived);
     on<AppAuthErrorCleared>(_onErrorCleared);
+    on<AppAuthRewardConfigUpdated>(_onRewardConfigUpdated);
 
     _authSub = _authRepository.onAuthStateChange.listen(
       (_) {
@@ -167,6 +188,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
   final AuthRepository _authRepository;
   final BusinessRepository _businessRepository;
   final KycRepository _kycRepository;
+  final RewardRepository? rewardRepository;
   StreamSubscription<AuthState>? _authSub;
 
   Future<void> _onCheckRequested(
@@ -290,6 +312,25 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
         }
       }
 
+      RewardProgramConfig? rewardConfig;
+      if (profile.userType == UserType.manufacturer) {
+        Business? activeMfgBusiness;
+        for (final ub in businesses) {
+          if (ub.accessStatus == AccessStatus.active && ub.business != null) {
+            activeMfgBusiness = ub.business;
+            break;
+          }
+        }
+        if (activeMfgBusiness != null && rewardRepository != null) {
+          try {
+            rewardConfig = await rewardRepository!
+                .getManufacturerConfig(activeMfgBusiness.id);
+          } catch (_) {
+            // Keep hidden if reward config fetch fails transiently.
+          }
+        }
+      }
+
       emit(
         AppAuthState(
           status: AppAuthStatus.authenticated,
@@ -297,6 +338,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
           userBusinesses: businesses,
           distributorConnections: distConnections,
           kycContext: kycContext,
+          rewardProgramConfig: rewardConfig,
           pendingInviteCode: state.pendingInviteCode,
         ),
       );
@@ -354,6 +396,13 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
   ) {
     if (state.errorMessage == null) return;
     emit(state.copyWith());
+  }
+
+  void _onRewardConfigUpdated(
+    AppAuthRewardConfigUpdated event,
+    Emitter<AppAuthState> emit,
+  ) {
+    emit(state.copyWith(rewardProgramConfig: event.config));
   }
 
   @override

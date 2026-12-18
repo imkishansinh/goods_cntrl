@@ -11,6 +11,7 @@ class Product extends Equatable {
     this.dimension,
     this.thickness,
     this.pdfUrl,
+    this.rewardPoints = 0,
     this.isActive = true,
     this.manufacturerName,
     this.createdAt,
@@ -25,6 +26,7 @@ class Product extends Equatable {
   final String? dimension;
   final String? thickness;
   final String? pdfUrl;
+  final int rewardPoints;
   final bool isActive;
   final String? manufacturerName;
   final DateTime? createdAt;
@@ -43,6 +45,7 @@ class Product extends Equatable {
       dimension: json['dimension'] as String?,
       thickness: json['thickness'] as String?,
       pdfUrl: json['pdf_url'] as String?,
+      rewardPoints: (json['reward_points'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] as bool? ?? true,
       manufacturerName: businessMap?['business_name'] as String?,
       createdAt: json['created_at'] != null
@@ -62,6 +65,7 @@ class Product extends Equatable {
         dimension,
         thickness,
         pdfUrl,
+        rewardPoints,
         isActive,
         manufacturerName,
         createdAt,

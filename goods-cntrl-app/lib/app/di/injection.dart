@@ -8,6 +8,7 @@ import '../../data/repositories/kyc_repository.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/product_repository.dart';
+import '../../data/repositories/reward_repository.dart';
 import '../../data/services/push_notification_service.dart';
 import '../../data/services/supabase_auth_service.dart';
 import '../../data/services/supabase_business_service.dart';
@@ -15,6 +16,7 @@ import '../../data/services/supabase_kyc_service.dart';
 import '../../data/services/supabase_notification_service.dart';
 import '../../data/services/supabase_order_service.dart';
 import '../../data/services/supabase_product_service.dart';
+import '../../data/services/supabase_reward_service.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../../features/auth/navigation/auth_navigator.dart';
 import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
@@ -59,6 +61,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<SupabaseNotificationService>(
     () => SupabaseNotificationService(getIt<SupabaseClient>()),
   );
+  getIt.registerLazySingleton<SupabaseRewardService>(
+    () => SupabaseRewardService(getIt<SupabaseClient>()),
+  );
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(
@@ -78,6 +83,9 @@ void setupDependencies() {
   );
   getIt.registerLazySingleton<NotificationRepository>(
     () => NotificationRepository(getIt<SupabaseNotificationService>()),
+  );
+  getIt.registerLazySingleton<RewardRepository>(
+    () => RewardRepository(getIt<SupabaseRewardService>()),
   );
 
   // Launchers (sole entry points for flows)
@@ -133,6 +141,7 @@ void setupDependencies() {
       authRepository: getIt<AuthRepository>(),
       businessRepository: getIt<BusinessRepository>(),
       kycRepository: getIt<KycRepository>(),
+      rewardRepository: getIt<RewardRepository>(),
     )..add(const AppAuthCheckRequested()),
   );
 

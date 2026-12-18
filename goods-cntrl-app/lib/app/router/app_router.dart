@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/goods_cntrl_brand.dart';
@@ -43,6 +44,9 @@ import '../../features/orders/launcher/order_detail_launcher.dart';
 import '../../features/orders/view/order_detail_deep_link_page.dart';
 import '../../features/orders/view/order_detail_page.dart';
 import '../../features/products/view/product_detail_page.dart';
+import '../../features/rewards/carpenter/carpenter_rewards_tab.dart';
+import '../../features/rewards/carpenter/reward_claim_page.dart';
+import '../../features/rewards/manufacturer/manufacturer_rewards_tab.dart';
 import 'deep_link_normalizer.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
@@ -68,6 +72,7 @@ String _roleHomeFor(UserType? userType) => switch (userType) {
 
 bool _isPreservableDeepLink(String loc) {
   return loc.startsWith('/orders/') ||
+      loc.startsWith('/reward/') ||
       loc == KycLauncher.routePath ||
       loc == NotificationsLauncher.routePath ||
       loc == '/profile' ||
@@ -184,6 +189,12 @@ GoRouter createAppRouter(
         return roleHome;
       }
 
+      // Guard Manufacturer Rewards tab when admin has not enabled it
+      if (loc == '/manufacturer/rewards' &&
+          !authState.isRewardProgramAllowed) {
+        return '/manufacturer/orders';
+      }
+
       return null;
     },
     routes: [
@@ -244,7 +255,11 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: QrScannerLauncher.routePath,
-        builder: (_, _) => const QrScannerPage(),
+        builder: (_, state) => QrScannerPage(
+          args: state.extra is QrScannerArgs
+              ? state.extra! as QrScannerArgs
+              : const QrScannerArgs(),
+        ),
       ),
 
       // Guarded in-app editor/creation flow routes (safe redirect if extra is null)
@@ -341,34 +356,54 @@ GoRouter createAppRouter(
           args: state.extra! as ProductDetailArgs,
         ),
       ),
+      GoRoute(
+        path: '/reward',
+        builder: (_, _) => const RewardClaimPage(token: ''),
+      ),
+      GoRoute(
+        path: '/reward/:token',
+        builder: (_, state) => RewardClaimPage(
+          token: state.pathParameters['token'] ?? '',
+        ),
+      ),
 
       // Manufacturer Shell
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => _RoleNavShell(
-          navigationShell: shell,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'Orders',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.payments_outlined),
-              selectedIcon: Icon(Icons.payments),
-              label: 'Payments',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: 'Products',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: 'Network',
-            ),
-          ],
-        ),
+        builder: (context, state, shell) {
+          final showRewards =
+              context.watch<AuthBloc>().state.isRewardProgramAllowed;
+          return _RoleNavShell(
+            navigationShell: shell,
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long),
+                label: 'Orders',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.payments_outlined),
+                selectedIcon: Icon(Icons.payments),
+                label: 'Payments',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2),
+                label: 'Products',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.groups_outlined),
+                selectedIcon: Icon(Icons.groups),
+                label: 'Network',
+              ),
+              if (showRewards)
+                const NavigationDestination(
+                  icon: Icon(Icons.stars_outlined),
+                  selectedIcon: Icon(Icons.stars),
+                  label: 'Rewards',
+                ),
+            ],
+          );
+        },
         branches: [
           StatefulShellBranch(
             routes: [
@@ -399,6 +434,14 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/manufacturer/network',
                 builder: (_, _) => const ManufacturerNetworkTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/manufacturer/rewards',
+                builder: (_, _) => const ManufacturerRewardsTab(),
               ),
             ],
           ),
@@ -483,6 +526,11 @@ GoRouter createAppRouter(
               selectedIcon: Icon(Icons.receipt_long),
               label: 'Orders',
             ),
+            NavigationDestination(
+              icon: Icon(Icons.stars_outlined),
+              selectedIcon: Icon(Icons.stars),
+              label: 'Rewards',
+            ),
           ],
         ),
         branches: [
@@ -499,6 +547,14 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/carpenter/orders',
                 builder: (_, _) => const CarpenterOrdersTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/carpenter/rewards',
+                builder: (_, _) => const CarpenterRewardsTab(),
               ),
             ],
           ),
@@ -618,7 +674,9 @@ class _RoleNavShell extends StatelessWidget {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
+        selectedIndex: navigationShell.currentIndex < destinations.length
+            ? navigationShell.currentIndex
+            : 0,
         onDestinationSelected: (index) {
           navigationShell.goBranch(
             index,

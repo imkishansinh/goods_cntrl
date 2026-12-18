@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/injection.dart';
@@ -6,6 +8,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/utils/text_input_rules.dart';
 import '../../../data/repositories/product_repository.dart';
+import '../../auth/bloc/auth_bloc.dart';
 import '../launcher/product_editor_launcher.dart';
 
 class ProductEditorPage extends StatefulWidget {
@@ -35,6 +38,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
   final _thicknessCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _pdfUrlCtrl = TextEditingController();
+  final _rewardPointsCtrl = TextEditingController();
   bool _isActive = true;
   bool _saving = false;
 
@@ -54,7 +58,10 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
       _thicknessCtrl.text = existing.thickness ?? '';
       _descCtrl.text = existing.description ?? '';
       _pdfUrlCtrl.text = existing.pdfUrl ?? '';
+      _rewardPointsCtrl.text = existing.rewardPoints.toString();
       _isActive = existing.isActive;
+    } else {
+      _rewardPointsCtrl.text = '0';
     }
     _dimensionCtrl.addListener(_onSpecChanged);
     _thicknessCtrl.addListener(_onSpecChanged);
@@ -75,6 +82,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
     _thicknessCtrl.dispose();
     _descCtrl.dispose();
     _pdfUrlCtrl.dispose();
+    _rewardPointsCtrl.dispose();
     super.dispose();
   }
 
@@ -94,6 +102,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
+      final rewardPts = int.tryParse(_rewardPointsCtrl.text.trim()) ?? 0;
       final product = _isEditing
           ? await _productRepo.updateProduct(
               productId: widget.args.existingProduct!.id,
@@ -104,6 +113,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               thickness: _thicknessCtrl.text,
               description: _descCtrl.text,
               pdfUrl: _pdfUrlCtrl.text,
+              rewardPoints: rewardPts,
               isActive: _isActive,
             )
           : await _productRepo.createProduct(
@@ -115,6 +125,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               thickness: _thicknessCtrl.text,
               description: _descCtrl.text,
               pdfUrl: _pdfUrlCtrl.text,
+              rewardPoints: rewardPts,
             );
       if (mounted) {
         context.pop(ProductEditorResult(saved: true, product: product));
@@ -304,6 +315,21 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               ),
               validator: validateOptionalHttpUrl,
             ),
+            if (context.watch<AuthBloc>().state.isRewardProgramAllowed) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rewardPointsCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Carpenter Reward Points',
+                  hintText: '0',
+                  prefixIcon: Icon(Icons.stars_outlined),
+                  helperText:
+                      'Default points earned by a carpenter per QR scan',
+                ),
+              ),
+            ],
             if (_isEditing) ...[
               const SizedBox(height: 12),
               SwitchListTile(

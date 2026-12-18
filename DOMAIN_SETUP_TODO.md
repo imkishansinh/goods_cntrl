@@ -41,7 +41,7 @@ Checklist of every place to update once you purchase and connect your custom dom
 
 ## 3. Android App Links (Verified `https://` Deep Links)
 - [ ] **`goods-cntrl-app/android/app/src/main/AndroidManifest.xml`**:
-  - Confirm `android:host` in the `https` intent-filter matches `go.goodscntrl.com` (currently `go.goodscntrl.com`, `pathPrefix="/invite"`, `"/login-callback"`, `"/orders"`, `"/kyc"`).
+  - Confirm `android:host` in the `https` intent-filter matches `go.goodscntrl.com` (currently `go.goodscntrl.com`, `pathPrefix="/invite"`, `"/login-callback"`, `"/orders"`, `"/kyc"`, `"/reward"`).
 - [ ] **Host `assetlinks.json`** at `https://go.goodscntrl.com/.well-known/assetlinks.json` (served with `Content-Type: application/json`, no redirects):
   ```json
   [
@@ -75,7 +75,7 @@ Checklist of every place to update once you purchase and connect your custom dom
       "details": [
         {
           "appIDs": ["<APPLE_TEAM_ID>.com.goodscntrl.goodsCntrl"],
-          "paths": ["/invite/*", "/login-callback*", "/orders/*", "/kyc*"]
+          "paths": ["/invite/*", "/login-callback*", "/orders/*", "/kyc*", "/reward/*"]
         }
       ]
     }

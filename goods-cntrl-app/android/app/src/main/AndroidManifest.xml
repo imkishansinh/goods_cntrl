@@ -38,6 +38,7 @@
                 <data android:scheme="https" android:host="go.goodscntrl.com" android:pathPrefix="/login-callback"/>
                 <data android:scheme="https" android:host="go.goodscntrl.com" android:pathPrefix="/orders"/>
                 <data android:scheme="https" android:host="go.goodscntrl.com" android:pathPrefix="/kyc"/>
+                <data android:scheme="https" android:host="go.goodscntrl.com" android:pathPrefix="/reward"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -47,9 +48,11 @@
                 <data android:scheme="goodscntrl" android:host="login-callback"/>
                 <data android:scheme="goodscntrl" android:host="orders"/>
                 <data android:scheme="goodscntrl" android:host="kyc"/>
+                <data android:scheme="goodscntrl" android:host="reward"/>
                 <!-- Backward-compatible alias for legacy links -->
                 <data android:scheme="goodsctrl" android:host="invite"/>
                 <data android:scheme="goodsctrl" android:host="login-callback"/>
+                <data android:scheme="goodsctrl" android:host="reward"/>
             </intent-filter>
         </activity>
         <meta-data

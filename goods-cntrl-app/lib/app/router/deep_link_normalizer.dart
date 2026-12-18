@@ -39,6 +39,13 @@ abstract final class DeepLinkNormalizer {
       if (host == 'kyc') {
         return _appendQuery('/kyc', uri.query);
       }
+      if (host == 'reward' || host == 'rewards') {
+        final token = _extractTokenFromSegmentsOrQuery(
+          segments,
+          uri.queryParameters,
+        );
+        return token != null ? '/reward/$token' : '/reward';
+      }
       if (host.isEmpty && segments.isEmpty) {
         return '/';
       }
@@ -63,6 +70,22 @@ abstract final class DeepLinkNormalizer {
         final target = '/invite/$code';
         return uri.path == target && uri.query.isEmpty ? null : target;
       }
+    }
+
+    // 2b. Canonicalize `/reward/...` or `/rewards/...` paths.
+    if (segments.isNotEmpty &&
+        (segments.first.toLowerCase() == 'reward' ||
+            segments.first.toLowerCase() == 'rewards')) {
+      final remaining = segments.sublist(1);
+      final token = _extractTokenFromSegmentsOrQuery(
+        remaining,
+        uri.queryParameters,
+      );
+      if (token != null) {
+        final target = '/reward/$token';
+        return uri.path == target && uri.query.isEmpty ? null : target;
+      }
+      if (uri.path != '/reward') return '/reward';
     }
 
     // 3. Canonicalize `/kyc/upload` legacy path -> `/kyc`.
@@ -94,6 +117,45 @@ abstract final class DeepLinkNormalizer {
       if (segments[1] != 'connect') {
         return segments[1].trim().toUpperCase();
       }
+    }
+    return null;
+  }
+
+  /// Extracts a normalized uppercase reward QR token from a scanned string or
+  /// incoming deep-link [raw] (supports URLs, custom schemes, and raw tokens).
+  static String? extractRewardTokenFromRaw(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && (uri.hasScheme || trimmed.contains('/'))) {
+      final normalized = normalizeUri(uri) ?? uri.path;
+      final parsed = Uri.tryParse(normalized);
+      if (parsed != null) {
+        final segments =
+            parsed.pathSegments.where((s) => s.trim().isNotEmpty).toList();
+        if (segments.length >= 2 && segments[0].toLowerCase() == 'reward') {
+          return segments[1].trim().toUpperCase();
+        }
+      }
+    }
+    if (RegExp(r'^[A-Za-z0-9_-]{6,64}$').hasMatch(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+    return null;
+  }
+
+  static String? _extractTokenFromSegmentsOrQuery(
+    List<String> segments,
+    Map<String, String> queryParams,
+  ) {
+    if (segments.isNotEmpty) {
+      final candidate = segments.first.trim();
+      if (candidate.isNotEmpty) return candidate.toUpperCase();
+    }
+    final queryToken =
+        queryParams['token']?.trim() ?? queryParams['code']?.trim();
+    if (queryToken != null && queryToken.isNotEmpty) {
+      return queryToken.toUpperCase();
     }
     return null;
   }

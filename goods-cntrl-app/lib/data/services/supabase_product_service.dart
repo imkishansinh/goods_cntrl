@@ -46,6 +46,7 @@ class SupabaseProductService {
     String? dimension,
     String? thickness,
     String? pdfUrl,
+    int rewardPoints = 0,
   }) async {
     try {
       return await _client
@@ -67,6 +68,7 @@ class SupabaseProductService {
             'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
                 ? pdfUrl.trim()
                 : null,
+            'reward_points': rewardPoints < 0 ? 0 : rewardPoints,
           })
           .select('*, businesses(business_name)')
           .single();
@@ -84,6 +86,7 @@ class SupabaseProductService {
     String? dimension,
     String? thickness,
     String? pdfUrl,
+    int? rewardPoints,
     required bool isActive,
   }) async {
     try {
@@ -105,6 +108,8 @@ class SupabaseProductService {
             'pdf_url': (pdfUrl != null && pdfUrl.trim().isNotEmpty)
                 ? pdfUrl.trim()
                 : null,
+            if (rewardPoints != null)
+              'reward_points': rewardPoints < 0 ? 0 : rewardPoints,
             'is_active': isActive,
           })
           .eq('id', productId)
