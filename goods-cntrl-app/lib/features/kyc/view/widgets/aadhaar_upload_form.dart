@@ -142,6 +142,7 @@ class _AadhaarUploadFormState extends State<AadhaarUploadForm> {
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
+        preferredCameraDevice: CameraDevice.rear,
         maxWidth: 1600,
         maxHeight: 1600,
         imageQuality: 82,

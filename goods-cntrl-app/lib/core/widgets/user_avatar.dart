@@ -123,6 +123,7 @@ class ProfilePhotoPicker extends StatelessWidget {
     final picker = ImagePicker();
     final picked = await picker.pickImage(
       source: source,
+      preferredCameraDevice: CameraDevice.front,
       maxWidth: 512,
       maxHeight: 512,
       imageQuality: 80,

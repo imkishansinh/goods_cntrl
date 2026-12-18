@@ -30,6 +30,7 @@ class SupabaseOrderService {
     String manufacturerBusinessId, {
     OrderStatus? status,
     OrderType? orderType,
+    bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = 20,
   }) async {
@@ -44,10 +45,16 @@ class SupabaseOrderService {
       if (status != null) {
         query = query.eq('status', status.dbValue);
       }
+      if (pendingPaymentsOnly) {
+        query = query.eq('payment_status', PaymentStatus.pending.dbValue);
+      }
       final from = page * pageSize;
       final to = from + pageSize;
       final res = await query
-          .order('created_at', ascending: false)
+          .order(
+            pendingPaymentsOnly ? 'payment_due_date' : 'created_at',
+            ascending: pendingPaymentsOnly,
+          )
           .range(from, to);
       return List<Map<String, dynamic>>.from(res);
     } on PostgrestException catch (e) {

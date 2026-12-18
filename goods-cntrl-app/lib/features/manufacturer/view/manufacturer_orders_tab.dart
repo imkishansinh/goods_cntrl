@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
-import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
@@ -16,6 +15,7 @@ import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../notifications/view/notification_bell_button.dart';
+import '../../orders/view/widgets/complete_order_dialog.dart';
 import '../navigation/manufacturer_navigator.dart';
 
 class ManufacturerOrdersTab extends StatefulWidget {
@@ -78,86 +78,20 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
   }
 
   Future<void> _showCompleteOrderDialog(OrderModel order) async {
-    var paymentPending = false;
-    var dueDate = DateTime.now().add(const Duration(days: 7));
-    final notesCtrl = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text('Complete ${order.orderNumber}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Payment Pending?'),
-                  subtitle: const Text('Set a payment due date reminder'),
-                  value: paymentPending,
-                  onChanged: (v) => setDialogState(() => paymentPending = v),
-                ),
-                if (paymentPending) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: dueDate,
-                        firstDate:
-                            DateTime.now().subtract(const Duration(days: 30)),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setDialogState(() => dueDate = picked);
-                      }
-                    },
-                    icon: const Icon(Icons.calendar_today),
-                    label: Text(
-                      'Due Date: ${DateFormat('dd MMM yyyy').format(dueDate)}',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: notesCtrl,
-                    inputFormatters: [TextInputRules.addressOrNotesFormatter],
-                    decoration: const InputDecoration(
-                      labelText: 'Payment Notes (Optional)',
-                      hintText: 'e.g. Pending ₹45,000',
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Complete Order'),
-            ),
-          ],
-        ),
-      ),
+    final result = await showCompleteOrderDialog(
+      context,
+      orderNumber: order.orderNumber,
+      notesHintText: 'e.g. Pending ₹45,000',
     );
-
-    final paymentNotes = notesCtrl.text;
-    notesCtrl.dispose();
-
-    if (confirmed != true || !mounted) return;
+    if (result == null || !mounted) return;
     try {
       await _orderRepo.updateOrderStatus(
         orderId: order.id,
         status: OrderStatus.completed,
         paymentStatus:
-            paymentPending ? PaymentStatus.pending : PaymentStatus.paid,
-        paymentDueDate: paymentPending ? dueDate : null,
-        paymentNotes: paymentPending ? paymentNotes : null,
+            result.paymentPending ? PaymentStatus.pending : PaymentStatus.paid,
+        paymentDueDate: result.paymentDueDate,
+        paymentNotes: result.paymentNotes,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

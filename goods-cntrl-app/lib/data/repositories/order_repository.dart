@@ -17,6 +17,7 @@ class OrderRepository {
     String manufacturerBusinessId, {
     OrderStatus? status,
     OrderType? orderType,
+    bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
   }) async {
@@ -24,6 +25,7 @@ class OrderRepository {
       manufacturerBusinessId,
       status: status,
       orderType: orderType,
+      pendingPaymentsOnly: pendingPaymentsOnly,
       page: page,
       pageSize: pageSize,
     );

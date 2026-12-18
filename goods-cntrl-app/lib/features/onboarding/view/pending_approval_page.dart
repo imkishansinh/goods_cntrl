@@ -13,6 +13,27 @@ class PendingApprovalPage extends StatelessWidget {
     final state = context.watch<AuthBloc>().state;
     final theme = Theme.of(context);
     final isBlocked = state.status == AppAuthStatus.blocked;
+    final isProfileBlocked = state.profile?.userStatus == UserStatus.blocked;
+    final hasBlockedConnection = state.distributorConnections
+        .any((c) => c.status == AccessStatus.blocked);
+    final hasInactiveConnection = state.distributorConnections
+        .any((c) => c.status == AccessStatus.inactive);
+
+    final heading = !isBlocked
+        ? 'Approval Pending'
+        : isProfileBlocked
+            ? 'Account Blocked'
+            : hasBlockedConnection
+                ? 'Connection Blocked'
+                : hasInactiveConnection
+                    ? 'Connection Inactive'
+                    : 'Account Blocked';
+
+    final badgeStatus = !isBlocked
+        ? AccessStatus.pending
+        : (!isProfileBlocked && !hasBlockedConnection && hasInactiveConnection)
+            ? AccessStatus.inactive
+            : AccessStatus.blocked;
 
     return Scaffold(
       appBar: AppBar(
@@ -41,7 +62,7 @@ class PendingApprovalPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  isBlocked ? 'Account Blocked' : 'Approval Pending',
+                  heading,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -67,9 +88,7 @@ class PendingApprovalPage extends StatelessWidget {
                       subtitle: Text(
                         '${state.profile?.userType.label ?? 'Business'} • Code: ${state.primaryBusiness!.uniqueCode}',
                       ),
-                      trailing: StatusBadge.access(
-                        isBlocked ? AccessStatus.blocked : AccessStatus.pending,
-                      ),
+                      trailing: StatusBadge.access(badgeStatus),
                     ),
                   ),
                 ],

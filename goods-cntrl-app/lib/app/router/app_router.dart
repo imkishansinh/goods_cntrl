@@ -20,6 +20,7 @@ import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/view/distributor_carpenters_tab.dart';
 import '../../features/distributor/view/distributor_orders_tab.dart';
 import '../../features/distributor/view/distributor_payments_tab.dart';
+import '../../features/distributor/view/distributor_products_tab.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
 import '../../features/kyc/view/kyc_upload_page.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
@@ -27,6 +28,7 @@ import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
 import '../../features/manufacturer/view/manufacturer_network_tab.dart';
 import '../../features/manufacturer/view/manufacturer_orders_tab.dart';
+import '../../features/manufacturer/view/manufacturer_payments_tab.dart';
 import '../../features/manufacturer/view/manufacturer_products_tab.dart';
 import '../../features/manufacturer/view/network_member_detail_page.dart';
 import '../../features/manufacturer/view/product_editor_page.dart';
@@ -351,6 +353,11 @@ GoRouter createAppRouter(
               label: 'Orders',
             ),
             NavigationDestination(
+              icon: Icon(Icons.payments_outlined),
+              selectedIcon: Icon(Icons.payments),
+              label: 'Payments',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.inventory_2_outlined),
               selectedIcon: Icon(Icons.inventory_2),
               label: 'Products',
@@ -368,6 +375,14 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/manufacturer/orders',
                 builder: (_, _) => const ManufacturerOrdersTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/manufacturer/payments',
+                builder: (_, _) => const ManufacturerPaymentsTab(),
               ),
             ],
           ),
@@ -401,6 +416,11 @@ GoRouter createAppRouter(
               label: 'Orders',
             ),
             NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2),
+              label: 'Products',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.payments_outlined),
               selectedIcon: Icon(Icons.payments),
               label: 'Payments',
@@ -418,6 +438,14 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/distributor/orders',
                 builder: (_, _) => const DistributorOrdersTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/distributor/products',
+                builder: (_, _) => const DistributorProductsTab(),
               ),
             ],
           ),

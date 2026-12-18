@@ -241,6 +241,30 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
         final hasActiveConnection =
             distConnections.any((c) => c.status == AccessStatus.active);
         if (!hasActiveConnection) {
+          final hasPendingConnection =
+              distConnections.any((c) => c.status == AccessStatus.pending);
+          final hasBlockedConnection =
+              distConnections.any((c) => c.status == AccessStatus.blocked);
+          final hasInactiveConnection =
+              distConnections.any((c) => c.status == AccessStatus.inactive);
+
+          if (!hasPendingConnection &&
+              (hasBlockedConnection || hasInactiveConnection)) {
+            emit(
+              AppAuthState(
+                status: AppAuthStatus.blocked,
+                profile: profile,
+                userBusinesses: businesses,
+                distributorConnections: distConnections,
+                pendingInviteCode: state.pendingInviteCode,
+                pendingReason: hasBlockedConnection
+                    ? 'Your Distributor connection has been blocked by the Manufacturer. Contact your Manufacturer for assistance.'
+                    : 'Your Distributor connection is currently inactive. Contact your Manufacturer for assistance.',
+              ),
+            );
+            return;
+          }
+
           emit(
             AppAuthState(
               status: AppAuthStatus.pendingApproval,

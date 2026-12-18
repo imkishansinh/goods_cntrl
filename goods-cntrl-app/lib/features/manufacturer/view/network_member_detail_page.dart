@@ -405,8 +405,16 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                                         : () => _updateConnectionStatus(
                                               AccessStatus.blocked,
                                             ),
-                                    icon: const Icon(Icons.block),
-                                    label: const Text('Block'),
+                                    icon: Icon(
+                                      conn.status == AccessStatus.pending
+                                          ? Icons.close_rounded
+                                          : Icons.block,
+                                    ),
+                                    label: Text(
+                                      conn.status == AccessStatus.pending
+                                          ? 'Reject'
+                                          : 'Block',
+                                    ),
                                   ),
                                 ),
                               if (conn.status != AccessStatus.blocked &&
@@ -420,8 +428,19 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                                         : () => _updateConnectionStatus(
                                               AccessStatus.active,
                                             ),
-                                    icon: const Icon(Icons.check_circle_outline),
-                                    label: const Text('Approve'),
+                                    icon: Icon(
+                                      conn.status == AccessStatus.blocked
+                                          ? Icons.lock_open_outlined
+                                          : Icons.check_circle_outline,
+                                    ),
+                                    label: Text(
+                                      switch (conn.status) {
+                                        AccessStatus.pending => 'Approve',
+                                        AccessStatus.blocked => 'Unblock',
+                                        AccessStatus.inactive => 'Activate',
+                                        AccessStatus.active => 'Active',
+                                      },
+                                    ),
                                   ),
                                 ),
                             ],

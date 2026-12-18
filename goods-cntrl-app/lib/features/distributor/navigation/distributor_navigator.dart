@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/business_qr_dialog.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../../domain/models/order.dart';
+import '../../../domain/models/product.dart';
 import '../../orders/launcher/order_detail_launcher.dart';
 import '../launcher/distributor_order_launcher.dart';
 
@@ -16,12 +18,14 @@ class DistributorNavigator {
   Future<DistributorOrderResult?> openCreateOrderForCarpenter(
     BuildContext context, {
     required String distributorBusinessId,
+    Product? initialProduct,
   }) {
     return _orderLauncher.launch(
       context,
       DistributorOrderArgs(
         distributorBusinessId: distributorBusinessId,
         orderType: OrderType.carpenter,
+        initialProduct: initialProduct,
       ),
     );
   }
@@ -29,14 +33,20 @@ class DistributorNavigator {
   Future<DistributorOrderResult?> openCreateDistributorOrder(
     BuildContext context, {
     required String distributorBusinessId,
+    Product? initialProduct,
   }) {
     return _orderLauncher.launch(
       context,
       DistributorOrderArgs(
         distributorBusinessId: distributorBusinessId,
         orderType: OrderType.distributor,
+        initialProduct: initialProduct,
       ),
     );
+  }
+
+  void openOrdersTab(BuildContext context) {
+    context.go('/distributor/orders');
   }
 
   Future<OrderDetailResult?> openOrderDetail(

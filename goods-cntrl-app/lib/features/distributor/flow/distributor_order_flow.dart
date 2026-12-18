@@ -74,6 +74,7 @@ class DistributorOrderFlowPage extends StatelessWidget {
             child: _SelectCarpenterAndMfgStep(
               distributorBusinessId: args.distributorBusinessId,
               orderType: args.orderType,
+              initialProduct: args.initialProduct,
             ),
           ),
           if (canProceedToProducts)
@@ -83,6 +84,7 @@ class DistributorOrderFlowPage extends StatelessWidget {
                 orderType: args.orderType,
                 carpenter: state.carpenter,
                 manufacturer: state.manufacturer!,
+                initialProduct: args.initialProduct,
               ),
             ),
         ];
@@ -95,10 +97,12 @@ class _SelectCarpenterAndMfgStep extends StatefulWidget {
   const _SelectCarpenterAndMfgStep({
     required this.distributorBusinessId,
     required this.orderType,
+    this.initialProduct,
   });
 
   final String distributorBusinessId;
   final OrderType orderType;
+  final Product? initialProduct;
 
   @override
   State<_SelectCarpenterAndMfgStep> createState() =>
@@ -158,7 +162,16 @@ class _SelectCarpenterAndMfgStepState extends State<_SelectCarpenterAndMfgStep> 
           _carpenterSuggestions = carpenters;
           _hasAnyInvitedCarpenters = !isCarpenterOrder || carpenters.isNotEmpty;
           _manufacturers = activeMfgs;
-          if (activeMfgs.length == 1) _selectedManufacturer = activeMfgs.first;
+          final initialMfgId = widget.initialProduct?.manufacturerBusinessId;
+          if (initialMfgId != null) {
+            final matching = activeMfgs.where((m) => m.id == initialMfgId);
+            if (matching.isNotEmpty) {
+              _selectedManufacturer = matching.first;
+            }
+          }
+          if (_selectedManufacturer == null && activeMfgs.length == 1) {
+            _selectedManufacturer = activeMfgs.first;
+          }
         });
       }
     } catch (e) {
@@ -398,12 +411,14 @@ class _SelectProductsStep extends StatefulWidget {
     required this.orderType,
     required this.manufacturer,
     this.carpenter,
+    this.initialProduct,
   });
 
   final String distributorBusinessId;
   final OrderType orderType;
   final UserProfile? carpenter;
   final Business manufacturer;
+  final Product? initialProduct;
 
   @override
   State<_SelectProductsStep> createState() => _SelectProductsStepState();
@@ -422,6 +437,16 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialProduct;
+    if (initial != null &&
+        initial.manufacturerBusinessId == widget.manufacturer.id) {
+      _cart[initial.id] = OrderItemDraft(
+        productId: initial.id,
+        productName: initial.name,
+        quantity: 1,
+        unit: initial.unit,
+      );
+    }
     _loadProducts();
   }
 
