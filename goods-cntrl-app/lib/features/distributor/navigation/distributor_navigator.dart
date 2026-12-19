@@ -65,7 +65,7 @@ class DistributorNavigator {
       builder: (_) => BusinessQrDialog(
         businessName: business.businessName,
         uniqueCode: business.uniqueCode,
-        targetRoleLabel: 'Carpenter',
+        targetRoleLabel: 'Dealer / Carpenter',
       ),
     );
   }

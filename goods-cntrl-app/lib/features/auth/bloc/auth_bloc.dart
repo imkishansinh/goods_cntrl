@@ -77,6 +77,7 @@ class AppAuthState extends Equatable {
     this.profile,
     this.userBusinesses = const [],
     this.distributorConnections = const [],
+    this.dealerConnections = const [],
     this.kycContext = const KycContext(),
     this.rewardProgramConfig,
     this.pendingInviteCode,
@@ -88,21 +89,23 @@ class AppAuthState extends Equatable {
   final UserProfile? profile;
   final List<UserBusiness> userBusinesses;
   final List<ManufacturerDistributorConnection> distributorConnections;
+  final List<DistributorDealerConnection> dealerConnections;
   final KycContext kycContext;
   final RewardProgramConfig? rewardProgramConfig;
   final String? pendingInviteCode;
   final String? pendingReason;
   final String? errorMessage;
 
+  bool get _isDownstreamPartner =>
+      profile?.userType == UserType.distributor ||
+      profile?.userType == UserType.dealer ||
+      profile?.userType == UserType.carpenter;
+
   bool get isKycActionBlocked =>
-      (profile?.userType == UserType.distributor ||
-          profile?.userType == UserType.carpenter) &&
-      kycContext.isActionBlocked;
+      _isDownstreamPartner && kycContext.isActionBlocked;
 
   bool get shouldShowKycNudge =>
-      (profile?.userType == UserType.distributor ||
-          profile?.userType == UserType.carpenter) &&
-      kycContext.shouldShowNudge;
+      _isDownstreamPartner && kycContext.shouldShowNudge;
 
   bool get isRewardProgramAllowed =>
       profile?.userType == UserType.manufacturer &&
@@ -122,6 +125,7 @@ class AppAuthState extends Equatable {
     UserProfile? profile,
     List<UserBusiness>? userBusinesses,
     List<ManufacturerDistributorConnection>? distributorConnections,
+    List<DistributorDealerConnection>? dealerConnections,
     KycContext? kycContext,
     RewardProgramConfig? rewardProgramConfig,
     String? pendingInviteCode,
@@ -133,11 +137,14 @@ class AppAuthState extends Equatable {
       status: status ?? this.status,
       profile: profile ?? this.profile,
       userBusinesses: userBusinesses ?? this.userBusinesses,
-      distributorConnections: distributorConnections ?? this.distributorConnections,
+      distributorConnections:
+          distributorConnections ?? this.distributorConnections,
+      dealerConnections: dealerConnections ?? this.dealerConnections,
       kycContext: kycContext ?? this.kycContext,
       rewardProgramConfig: rewardProgramConfig ?? this.rewardProgramConfig,
-      pendingInviteCode:
-          clearPendingInviteCode ? null : (pendingInviteCode ?? this.pendingInviteCode),
+      pendingInviteCode: clearPendingInviteCode
+          ? null
+          : (pendingInviteCode ?? this.pendingInviteCode),
       pendingReason: pendingReason ?? this.pendingReason,
       errorMessage: errorMessage,
     );
@@ -149,6 +156,7 @@ class AppAuthState extends Equatable {
         profile,
         userBusinesses,
         distributorConnections,
+        dealerConnections,
         kycContext,
         rewardProgramConfig,
         pendingInviteCode,
@@ -255,7 +263,8 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
 
       List<ManufacturerDistributorConnection> distConnections = const [];
       if (profile.userType == UserType.distributor) {
-        final distBusiness = businesses.isNotEmpty ? businesses.first.business : null;
+        final distBusiness =
+            businesses.isNotEmpty ? businesses.first.business : null;
         if (distBusiness != null) {
           distConnections = await _businessRepository
               .getManufacturerConnectionsForDistributor(distBusiness.id);
@@ -302,8 +311,59 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
         }
       }
 
+      List<DistributorDealerConnection> dealerConns = const [];
+      if (profile.userType == UserType.dealer) {
+        final dealerBusiness =
+            businesses.isNotEmpty ? businesses.first.business : null;
+        if (dealerBusiness != null) {
+          dealerConns = await _businessRepository
+              .getDistributorConnectionsForDealer(dealerBusiness.id);
+        }
+        final hasActiveConnection =
+            dealerConns.any((c) => c.status == AccessStatus.active);
+        if (!hasActiveConnection) {
+          final hasPendingConnection =
+              dealerConns.any((c) => c.status == AccessStatus.pending);
+          final hasBlockedConnection =
+              dealerConns.any((c) => c.status == AccessStatus.blocked);
+          final hasInactiveConnection =
+              dealerConns.any((c) => c.status == AccessStatus.inactive);
+
+          if (!hasPendingConnection &&
+              (hasBlockedConnection || hasInactiveConnection)) {
+            emit(
+              AppAuthState(
+                status: AppAuthStatus.blocked,
+                profile: profile,
+                userBusinesses: businesses,
+                dealerConnections: dealerConns,
+                pendingInviteCode: state.pendingInviteCode,
+                pendingReason: hasBlockedConnection
+                    ? 'Your Dealer connection has been blocked by the Distributor. Contact your Distributor for assistance.'
+                    : 'Your Dealer connection is currently inactive. Contact your Distributor for assistance.',
+              ),
+            );
+            return;
+          }
+
+          emit(
+            AppAuthState(
+              status: AppAuthStatus.pendingApproval,
+              profile: profile,
+              userBusinesses: businesses,
+              dealerConnections: dealerConns,
+              pendingInviteCode: state.pendingInviteCode,
+              pendingReason:
+                  'Your Dealer account is waiting for Distributor approval.',
+            ),
+          );
+          return;
+        }
+      }
+
       var kycContext = const KycContext();
       if (profile.userType == UserType.distributor ||
+          profile.userType == UserType.dealer ||
           profile.userType == UserType.carpenter) {
         try {
           kycContext = await _kycRepository.getMyKycContext();
@@ -337,6 +397,7 @@ class AuthBloc extends Bloc<AppAuthEvent, AppAuthState> {
           profile: profile,
           userBusinesses: businesses,
           distributorConnections: distConnections,
+          dealerConnections: dealerConns,
           kycContext: kycContext,
           rewardProgramConfig: rewardConfig,
           pendingInviteCode: state.pendingInviteCode,

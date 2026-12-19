@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../enums/app_enums.dart';
+import 'product.dart';
 
 class GuestModel extends Equatable {
   const GuestModel({
@@ -52,6 +53,7 @@ class OrderItemModel extends Equatable {
     this.productName,
     this.productUnit,
     this.productSku,
+    this.productFinishingCode,
     this.productDimension,
     this.productThickness,
     this.unitNote,
@@ -64,9 +66,18 @@ class OrderItemModel extends Equatable {
   final String? productName;
   final String? productUnit;
   final String? productSku;
+  final String? productFinishingCode;
   final String? productDimension;
   final String? productThickness;
   final String? unitNote;
+
+  String get formattedProductDisplayName => Product.formatDisplayTitle(
+        name: productName ?? 'Product',
+        productCode: productSku,
+        finishingCode: productFinishingCode,
+        dimension: productDimension,
+        thickness: productThickness,
+      );
 
   String get formattedQuantity {
     if (quantity % 1 == 0) return quantity.toInt().toString();
@@ -86,6 +97,7 @@ class OrderItemModel extends Equatable {
       productName: productMap?['name'] as String?,
       productUnit: productMap?['unit'] as String?,
       productSku: productMap?['sku'] as String?,
+      productFinishingCode: productMap?['finishing_code'] as String?,
       productDimension: productMap?['dimension'] as String?,
       productThickness: productMap?['thickness'] as String?,
       unitNote: json['unit_note'] as String?,
@@ -101,6 +113,7 @@ class OrderItemModel extends Equatable {
         productName,
         productUnit,
         productSku,
+        productFinishingCode,
         productDimension,
         productThickness,
         unitNote,
@@ -112,20 +125,19 @@ class OrderItemDraft extends Equatable {
     required this.productId,
     required this.productName,
     required this.quantity,
-    this.unit,
     this.unitNote,
   });
 
   final String productId;
   final String productName;
   final double quantity;
-  final String? unit;
   final String? unitNote;
 
   Map<String, dynamic> toRpcJson() => {
         'product_id': productId,
         'quantity': quantity,
-        if (unitNote != null && unitNote!.trim().isNotEmpty) 'unit_note': unitNote!.trim(),
+        if (unitNote != null && unitNote!.trim().isNotEmpty)
+          'unit_note': unitNote!.trim(),
       };
 
   OrderItemDraft copyWith({double? quantity, String? unitNote}) {
@@ -133,13 +145,12 @@ class OrderItemDraft extends Equatable {
       productId: productId,
       productName: productName,
       quantity: quantity ?? this.quantity,
-      unit: unit,
       unitNote: unitNote ?? this.unitNote,
     );
   }
 
   @override
-  List<Object?> get props => [productId, productName, quantity, unit, unitNote];
+  List<Object?> get props => [productId, productName, quantity, unitNote];
 }
 
 class OrderStatusHistoryEntry extends Equatable {
@@ -216,6 +227,7 @@ class OrderModel extends Equatable {
     required this.paymentStatus,
     required this.createdAt,
     this.orderType = OrderType.carpenter,
+    this.dealerBusinessId,
     this.carpenterUserId,
     this.paymentDueDate,
     this.paymentNotes,
@@ -223,6 +235,7 @@ class OrderModel extends Equatable {
     this.items = const [],
     this.manufacturerName,
     this.distributorName,
+    this.dealerName,
     this.carpenterName,
     this.carpenterMobile,
     this.guest,
@@ -233,6 +246,7 @@ class OrderModel extends Equatable {
   final OrderType orderType;
   final String manufacturerBusinessId;
   final String distributorBusinessId;
+  final String? dealerBusinessId;
   final String? carpenterUserId;
   final String placedByUserId;
   final OrderStatus status;
@@ -244,26 +258,34 @@ class OrderModel extends Equatable {
   final List<OrderItemModel> items;
   final String? manufacturerName;
   final String? distributorName;
+  final String? dealerName;
   final String? carpenterName;
   final String? carpenterMobile;
 
-  /// Only populated for Manufacturer and Carpenter queries (RLS blocks Distributors).
+  /// Only populated for Manufacturer and Carpenter queries (RLS blocks Distributors & Dealers).
   final GuestModel? guest;
 
   bool get isCarpenterOrder => orderType == OrderType.carpenter;
+  bool get isDealerOrder => orderType == OrderType.dealer;
   bool get isDistributorOrder => orderType == OrderType.distributor;
+  bool get isViaDealer => dealerBusinessId != null;
 
   bool get placedOnBehalf =>
       isCarpenterOrder &&
       carpenterUserId != null &&
       placedByUserId != carpenterUserId;
 
-  /// Enforces role action mapping:
-  /// - Carpenter orders (ORD-C-) are actionable by Distributor only.
-  /// - Distributor orders (ORD-D-) are actionable by Manufacturer only.
+  /// Enforces 4-tier single-owner role action mapping:
+  /// - Carpenter orders (ORD-C-) via Dealer -> actionable by Dealer only.
+  /// - Carpenter orders (ORD-C-) direct to Distributor -> actionable by Distributor only.
+  /// - Dealer orders (ORD-DL-) -> actionable by Distributor only.
+  /// - Distributor orders (ORD-D-) -> actionable by Manufacturer only.
   bool canRoleAct(UserType role) {
     return switch (orderType) {
-      OrderType.carpenter => role == UserType.distributor,
+      OrderType.carpenter => dealerBusinessId != null
+          ? role == UserType.dealer
+          : role == UserType.distributor,
+      OrderType.dealer => role == UserType.distributor,
       OrderType.distributor => role == UserType.manufacturer,
     };
   }
@@ -272,6 +294,7 @@ class OrderModel extends Equatable {
     final rawItems = json['order_items'] as List<dynamic>? ?? const [];
     final mfgMap = json['manufacturer'] as Map<String, dynamic>?;
     final distMap = json['distributor'] as Map<String, dynamic>?;
+    final dealerMap = json['dealer'] as Map<String, dynamic>?;
     final carpMap = json['carpenter'] as Map<String, dynamic>?;
 
     GuestModel? parsedGuest;
@@ -295,21 +318,27 @@ class OrderModel extends Equatable {
       orderType: OrderType.fromDb(json['order_type'] as String? ?? 'CARPENTER'),
       manufacturerBusinessId: json['manufacturer_business_id'] as String,
       distributorBusinessId: json['distributor_business_id'] as String,
+      dealerBusinessId: json['dealer_business_id'] as String?,
       carpenterUserId: json['carpenter_user_id'] as String?,
       placedByUserId: json['placed_by_user_id'] as String,
       status: OrderStatus.fromDb(json['status'] as String? ?? 'ORDERED'),
-      paymentStatus: PaymentStatus.fromDb(json['payment_status'] as String? ?? 'NOT_APPLICABLE'),
+      paymentStatus: PaymentStatus.fromDb(
+        json['payment_status'] as String? ?? 'NOT_APPLICABLE',
+      ),
       paymentDueDate: json['payment_due_date'] != null
           ? DateTime.tryParse(json['payment_due_date'] as String)
           : null,
       paymentNotes: json['payment_notes'] as String?,
       notes: json['notes'] as String?,
-      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
+          DateTime.now(),
       items: rawItems
           .map((e) => OrderItemModel.fromJson(e as Map<String, dynamic>))
           .toList(),
       manufacturerName: mfgMap?['business_name'] as String?,
       distributorName: distMap?['business_name'] as String?,
+      dealerName: dealerMap?['business_name'] as String?,
       carpenterName: carpName,
       carpenterMobile: carpMap?['mobile'] as String?,
       guest: parsedGuest,
@@ -323,6 +352,7 @@ class OrderModel extends Equatable {
         orderType,
         manufacturerBusinessId,
         distributorBusinessId,
+        dealerBusinessId,
         carpenterUserId,
         placedByUserId,
         status,
@@ -334,6 +364,7 @@ class OrderModel extends Equatable {
         items,
         manufacturerName,
         distributorName,
+        dealerName,
         carpenterName,
         carpenterMobile,
         guest,

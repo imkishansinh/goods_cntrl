@@ -36,6 +36,7 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
   String _roleHomeFor(UserType? userType) => switch (userType) {
         UserType.manufacturer => '/manufacturer/orders',
         UserType.distributor => '/distributor/orders',
+        UserType.dealer => '/dealer/orders',
         UserType.carpenter => '/carpenter/catalog',
         _ => '/manufacturer/orders',
       };
@@ -47,16 +48,35 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
     _validateInvite();
   }
 
+  bool _isCompatible(UserType userType, BusinessType targetType) {
+    return switch (userType) {
+      UserType.distributor => targetType == BusinessType.manufacturer,
+      UserType.dealer => targetType == BusinessType.distributor,
+      UserType.carpenter =>
+        targetType == BusinessType.distributor ||
+            targetType == BusinessType.dealer,
+      _ => false,
+    };
+  }
+
+  String _expectedPartnerLabel(UserType userType) => switch (userType) {
+        UserType.distributor => 'Manufacturer',
+        UserType.dealer => 'Distributor',
+        UserType.carpenter => 'Distributor or Dealer',
+        _ => 'Partner',
+      };
+
   Future<void> _validateInvite() async {
     final userType = context.read<AuthBloc>().state.profile?.userType;
 
-    // Manufacturers cannot connect upstream via invite codes.
     if (userType == null ||
-        (userType != UserType.distributor && userType != UserType.carpenter)) {
+        (userType != UserType.distributor &&
+            userType != UserType.dealer &&
+            userType != UserType.carpenter)) {
       setState(() {
         _loading = false;
         _error =
-            'Only Distributors and Carpenters can connect to a business using an invite link.';
+            'Only Distributors, Dealers, and Carpenters can connect to a business using an invite link.';
       });
       return;
     }
@@ -71,23 +91,18 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
       if (!mounted) return;
       if (result == null) {
         setState(() {
-          _error = 'Invite code "${widget.inviteCode}" is invalid or no longer active.';
+          _error =
+              'Invite code "${widget.inviteCode}" is invalid or no longer active.';
           _loading = false;
         });
         return;
       }
 
-      // Check role-to-business compatibility.
-      final expectedType = userType == UserType.distributor
-          ? BusinessType.manufacturer
-          : BusinessType.distributor;
-      if (result.businessType != expectedType) {
-        final expectedLabel =
-            expectedType == BusinessType.manufacturer ? 'Manufacturer' : 'Distributor';
+      if (!_isCompatible(userType, result.businessType)) {
         setState(() {
           _error =
-              'This invite belongs to a ${result.businessType.dbValue.toLowerCase()} (${result.businessName}). '
-              'As a ${userType.label}, you can only connect using a $expectedLabel invite code.';
+              'This invite belongs to a ${result.businessType.label} (${result.businessName}). '
+              'As a ${userType.label}, you can only connect using a ${_expectedPartnerLabel(userType)} invite code.';
           _loading = false;
         });
         return;
@@ -126,7 +141,7 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Connection request submitted for ${_validated?.businessName ?? widget.inviteCode}!',
+            'Connection submitted for ${_validated?.businessName ?? widget.inviteCode}!',
           ),
         ),
       );
@@ -235,7 +250,7 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  'Confirm to send a connection request to this ${_validated!.businessType == BusinessType.manufacturer ? 'Manufacturer' : 'Distributor'}.',
+                                  'Confirm to connect with this ${_validated!.businessType.label}.',
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
@@ -243,7 +258,8 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
                                 ),
                                 const SizedBox(height: 24),
                                 FilledButton.icon(
-                                  onPressed: _submitting ? null : _confirmConnect,
+                                  onPressed:
+                                      _submitting ? null : _confirmConnect,
                                   icon: _submitting
                                       ? const SizedBox(
                                           width: 18,
@@ -257,7 +273,8 @@ class _InviteConnectPageState extends State<InviteConnectPage> {
                                 ),
                                 const SizedBox(height: 10),
                                 OutlinedButton(
-                                  onPressed: _submitting ? null : _dismissAndGoHome,
+                                  onPressed:
+                                      _submitting ? null : _dismissAndGoHome,
                                   child: const Text('Cancel'),
                                 ),
                               ],

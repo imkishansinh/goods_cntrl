@@ -15,6 +15,8 @@ class UserProfile extends Equatable {
     this.email,
     this.address,
     this.pincode,
+    this.birthDate,
+    this.anniversaryDate,
     this.isMobileVerify = false,
     this.isEmailVerify = false,
     this.photoUrl,
@@ -30,6 +32,8 @@ class UserProfile extends Equatable {
   final String? email;
   final String? address;
   final String? pincode;
+  final DateTime? birthDate;
+  final DateTime? anniversaryDate;
   final bool isMobileVerify;
   final bool isEmailVerify;
   final UserType userType;
@@ -51,9 +55,14 @@ class UserProfile extends Equatable {
     return '$addr - $pin';
   }
 
+  static String formatIsoDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['user_id']) as String,
       firstName: json['first_name'] as String? ?? '',
       lastName: json['last_name'] as String? ?? '',
       nickName: json['nick_name'] as String?,
@@ -62,6 +71,12 @@ class UserProfile extends Equatable {
       email: json['email'] as String?,
       address: json['address'] as String?,
       pincode: json['pincode'] as String?,
+      birthDate: json['birth_date'] != null
+          ? DateTime.tryParse(json['birth_date'] as String)
+          : null,
+      anniversaryDate: json['anniversary_date'] != null
+          ? DateTime.tryParse(json['anniversary_date'] as String)
+          : null,
       isMobileVerify: json['is_mobile_verify'] as bool? ?? false,
       isEmailVerify: json['is_email_verify'] as bool? ?? false,
       userType: UserType.fromDb(json['user_type'] as String? ?? 'CARPENTER'),
@@ -82,6 +97,9 @@ class UserProfile extends Equatable {
     String? email,
     String? address,
     String? pincode,
+    DateTime? birthDate,
+    DateTime? anniversaryDate,
+    bool clearAnniversaryDate = false,
     UserStatus? userStatus,
     String? photoUrl,
   }) {
@@ -95,6 +113,10 @@ class UserProfile extends Equatable {
       email: email ?? this.email,
       address: address ?? this.address,
       pincode: pincode ?? this.pincode,
+      birthDate: birthDate ?? this.birthDate,
+      anniversaryDate: clearAnniversaryDate
+          ? null
+          : (anniversaryDate ?? this.anniversaryDate),
       isMobileVerify: isMobileVerify,
       isEmailVerify: isEmailVerify,
       userType: userType,
@@ -115,6 +137,8 @@ class UserProfile extends Equatable {
         email,
         address,
         pincode,
+        birthDate,
+        anniversaryDate,
         isMobileVerify,
         isEmailVerify,
         userType,

@@ -7,6 +7,7 @@ class Product extends Equatable {
     required this.name,
     this.description,
     this.sku,
+    this.finishingCode,
     this.unit,
     this.dimension,
     this.thickness,
@@ -17,11 +18,22 @@ class Product extends Equatable {
     this.createdAt,
   });
 
+  static const String fixedDimension = '8×4';
+  static const List<String> allowedDimensions = [fixedDimension];
+  static const List<String> allowedThicknesses = ['1.25 mm', '1.5 mm'];
+
   final String id;
   final String manufacturerBusinessId;
   final String name;
   final String? description;
+
+  /// Product Code (backed by `sku` column in `public.products`).
   final String? sku;
+
+  /// Laminate surface texture / finishing code (e.g. `SF`, `HG`, `Matt`).
+  final String? finishingCode;
+
+  /// Legacy column retained for backward compatibility; removed from v2 UI.
   final String? unit;
   final String? dimension;
   final String? thickness;
@@ -31,7 +43,48 @@ class Product extends Equatable {
   final String? manufacturerName;
   final DateTime? createdAt;
 
+  String? get productCode => sku;
+
   bool get hasPdfUrl => pdfUrl != null && pdfUrl!.trim().isNotEmpty;
+
+  /// Unified visibility rule: `Product name • Product code (Finishing code) • 8×4 • mm`.
+  String get formattedDisplayName => formatDisplayTitle(
+        name: name,
+        productCode: sku,
+        finishingCode: finishingCode,
+        dimension: dimension,
+        thickness: thickness,
+      );
+
+  static String formatDisplayTitle({
+    required String name,
+    String? productCode,
+    String? finishingCode,
+    String? dimension,
+    String? thickness,
+  }) {
+    final trimmedName = name.trim().isEmpty ? 'Product' : name.trim();
+    final code = productCode?.trim() ?? '';
+    final finish = finishingCode?.trim() ?? '';
+    final dim = dimension?.trim() ?? '';
+    final thick = thickness?.trim() ?? '';
+
+    String? codeSegment;
+    if (code.isNotEmpty && finish.isNotEmpty) {
+      codeSegment = '$code ($finish)';
+    } else if (code.isNotEmpty) {
+      codeSegment = code;
+    } else if (finish.isNotEmpty) {
+      codeSegment = finish;
+    }
+
+    return [
+      trimmedName,
+      ?codeSegment,
+      if (dim.isNotEmpty) dim,
+      if (thick.isNotEmpty) thick,
+    ].join(' • ');
+  }
 
   factory Product.fromJson(Map<String, dynamic> json) {
     final businessMap = json['businesses'] as Map<String, dynamic>?;
@@ -41,6 +94,7 @@ class Product extends Equatable {
       name: json['name'] as String? ?? '',
       description: json['description'] as String?,
       sku: json['sku'] as String?,
+      finishingCode: json['finishing_code'] as String?,
       unit: json['unit'] as String?,
       dimension: json['dimension'] as String?,
       thickness: json['thickness'] as String?,
@@ -61,6 +115,7 @@ class Product extends Equatable {
         name,
         description,
         sku,
+        finishingCode,
         unit,
         dimension,
         thickness,

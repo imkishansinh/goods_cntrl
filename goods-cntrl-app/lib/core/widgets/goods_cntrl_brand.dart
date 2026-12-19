@@ -53,7 +53,10 @@ class RoleBadgePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final (bg, fg) = switch (role) {
-      UserType.manufacturer || UserType.distributor || UserType.admin => (
+      UserType.manufacturer ||
+      UserType.distributor ||
+      UserType.dealer ||
+      UserType.admin => (
         colorScheme.secondary,
         colorScheme.onSecondary,
       ),

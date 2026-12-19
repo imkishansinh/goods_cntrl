@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
@@ -27,6 +28,8 @@ class _UserEditorPageState extends State<UserEditorPage> {
   late final TextEditingController _mobileCtrl;
   late final TextEditingController _addressCtrl;
   late final TextEditingController _pincodeCtrl;
+  DateTime? _birthDate;
+  DateTime? _anniversaryDate;
   String? _existingPhotoUrl;
   Uint8List? _newPhotoBytes;
   String? _newPhotoExt;
@@ -45,6 +48,8 @@ class _UserEditorPageState extends State<UserEditorPage> {
     _mobileCtrl = TextEditingController(text: p.mobile);
     _addressCtrl = TextEditingController(text: p.address ?? '');
     _pincodeCtrl = TextEditingController(text: p.pincode ?? '');
+    _birthDate = p.birthDate;
+    _anniversaryDate = p.anniversaryDate;
     _existingPhotoUrl = p.photoUrl;
   }
 
@@ -59,8 +64,41 @@ class _UserEditorPageState extends State<UserEditorPage> {
     super.dispose();
   }
 
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 25, 1, 1),
+      firstDate: DateTime(1930),
+      lastDate: now,
+    );
+    if (picked != null && mounted) {
+      setState(() => _birthDate = picked);
+    }
+  }
+
+  Future<void> _pickAnniversaryDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _anniversaryDate ?? DateTime(now.year - 5, 1, 1),
+      firstDate: DateTime(1940),
+      lastDate: now,
+    );
+    if (picked != null && mounted) {
+      setState(() => _anniversaryDate = picked);
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_birthDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Birth date is required.')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       String? updatedPhotoUrl = _existingPhotoUrl;
@@ -86,6 +124,9 @@ class _UserEditorPageState extends State<UserEditorPage> {
         mobile: _mobileCtrl.text,
         address: _addressCtrl.text,
         pincode: _pincodeCtrl.text,
+        birthDate: _birthDate,
+        anniversaryDate: _anniversaryDate,
+        updateDates: true,
         photoUrl: updatedPhotoUrl,
         updatePhoto: updatePhoto,
       );
@@ -94,7 +135,9 @@ class _UserEditorPageState extends State<UserEditorPage> {
       }
     } on AppFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -103,6 +146,7 @@ class _UserEditorPageState extends State<UserEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final dateFmt = DateFormat('dd MMM yyyy');
     return Scaffold(
       appBar: AppBar(title: Text('Edit ${widget.args.profile.userType.label}')),
       body: Form(
@@ -149,14 +193,16 @@ class _UserEditorPageState extends State<UserEditorPage> {
               controller: _firstCtrl,
               inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'First Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _lastCtrl,
               inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Last Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -169,8 +215,53 @@ class _UserEditorPageState extends State<UserEditorPage> {
               controller: _mobileCtrl,
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(labelText: 'Mobile *'),
-              validator: (v) =>
-                  (v == null || v.trim().length < 8) ? 'Enter a valid mobile number' : null,
+              validator: (v) => (v == null || v.trim().length < 8)
+                  ? 'Enter a valid mobile number'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              leading: const Icon(Icons.cake_outlined),
+              title: const Text('Birth Date *'),
+              subtitle: Text(
+                _birthDate != null
+                    ? dateFmt.format(_birthDate!)
+                    : 'Tap to select birth date',
+              ),
+              trailing: const Icon(Icons.calendar_month_outlined),
+              onTap: _pickBirthDate,
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              leading: const Icon(Icons.celebration_outlined),
+              title: const Text('Anniversary Date (Optional)'),
+              subtitle: Text(
+                _anniversaryDate != null
+                    ? dateFmt.format(_anniversaryDate!)
+                    : 'Not set',
+              ),
+              trailing: _anniversaryDate != null
+                  ? IconButton(
+                      tooltip: 'Clear anniversary date',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _anniversaryDate = null),
+                    )
+                  : const Icon(Icons.calendar_month_outlined),
+              onTap: _pickAnniversaryDate,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -181,8 +272,9 @@ class _UserEditorPageState extends State<UserEditorPage> {
                 labelText: 'Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Address is required' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Address is required'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(

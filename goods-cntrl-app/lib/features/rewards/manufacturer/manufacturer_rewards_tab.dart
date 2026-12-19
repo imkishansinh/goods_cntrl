@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
+import '../../../app/router/deep_link_normalizer.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
+import '../../../core/widgets/qr_scanner_page.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../data/repositories/reward_repository.dart';
@@ -19,7 +23,7 @@ import '../../auth/bloc/auth_bloc.dart';
 import '../../manufacturer/navigation/manufacturer_navigator.dart';
 import 'reward_lot_detail_page.dart';
 
-enum _MfgRewardSection { requests, lots, config }
+enum _MfgRewardSection { requests, lots, investigate, config }
 
 class ManufacturerRewardsTab extends StatefulWidget {
   const ManufacturerRewardsTab({super.key});
@@ -57,6 +61,13 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
   bool _lotsLoadingMore = false;
   String? _lotsError;
 
+  // QR Investigation state
+  final _qrLookupCtrl = TextEditingController();
+  List<RewardQrInvestigationResult> _lookupResults = const [];
+  bool _lookupLoading = false;
+  bool _lookupSearched = false;
+  String? _lookupError;
+
   // Config state
   final _minRedeemCtrl = TextEditingController();
   final _maxRedeemCtrl = TextEditingController();
@@ -74,6 +85,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
 
   @override
   void dispose() {
+    _qrLookupCtrl.dispose();
     _minRedeemCtrl.dispose();
     _maxRedeemCtrl.dispose();
     _rupeesPerPointCtrl.dispose();
@@ -107,6 +119,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
         _businessRepo.getNetworkMembersForManufacturer(
           manufacturerBusinessId: businessId,
           includeDistributors: false,
+          includeDealers: false,
           includeCarpenters: true,
           pageSize: 100,
         ),
@@ -307,7 +320,10 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                         .map(
                           (p) => DropdownMenuItem(
                             value: p,
-                            child: Text(p.name, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              p.formattedDisplayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),
@@ -475,7 +491,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
             _DetailRow('Carpenter', claim.carpenterName ?? 'Carpenter'),
             if (claim.carpenterMobile != null)
               _DetailRow('Mobile', claim.carpenterMobile!),
-            _DetailRow('Product', claim.productName ?? 'Product'),
+            _DetailRow('Product', claim.formattedProductDisplayName),
             _DetailRow('Points', '+${claim.points} pts'),
             if (claim.lotCode != null) _DetailRow('Lot ID', claim.lotCode!),
             if (claim.qrToken != null) _DetailRow('QR Token', claim.qrToken!),
@@ -646,6 +662,10 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                     label: Text('QR Lots'),
                   ),
                   ButtonSegment(
+                    value: _MfgRewardSection.investigate,
+                    label: Text('Lookup'),
+                  ),
+                  ButtonSegment(
                     value: _MfgRewardSection.config,
                     label: Text('Config'),
                   ),
@@ -660,6 +680,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
             child: switch (_section) {
               _MfgRewardSection.requests => _buildRequestsView(),
               _MfgRewardSection.lots => _buildLotsView(business),
+              _MfgRewardSection.investigate => _buildInvestigateView(business),
               _MfgRewardSection.config => _buildConfigView(business),
             },
           ),
@@ -787,7 +808,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                                 ),
                               ),
                               subtitle: Text(
-                                '${c.productName ?? 'Product'} • +${c.points} pts',
+                                '${c.formattedProductDisplayName} • +${c.points} pts',
                               ),
                               trailing: StatusBadge(
                                 label: c.status.label,
@@ -853,7 +874,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                   },
             leading: const CircleAvatar(child: Icon(Icons.qr_code_2)),
             title: Text(
-              '${lot.lotCode} • ${lot.productName ?? 'Product'}',
+              '${lot.lotCode} • ${lot.formattedProductDisplayName}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
@@ -869,6 +890,332 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _investigateQr([String? rawOverride]) async {
+    final business = context.read<AuthBloc>().state.primaryBusiness;
+    if (business == null) return;
+
+    final raw = (rawOverride ?? _qrLookupCtrl.text).trim();
+    final extracted = DeepLinkNormalizer.extractRewardTokenFromRaw(raw);
+    final query = (extracted ?? raw).trim();
+
+    if (query.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter at least 4 characters of the QR code token.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _lookupLoading = true;
+      _lookupSearched = true;
+      _lookupError = null;
+    });
+
+    try {
+      final res = await _rewardRepo.investigateRewardQr(
+        businessId: business.id,
+        query: query,
+      );
+      if (mounted) {
+        setState(() => _lookupResults = res);
+      }
+    } on AppFailure catch (e) {
+      if (mounted) setState(() => _lookupError = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _lookupError = e.toString());
+    } finally {
+      if (mounted) setState(() => _lookupLoading = false);
+    }
+  }
+
+  Future<void> _scanQrForInvestigation() async {
+    final raw = await context.push<String>(
+      QrScannerLauncher.routePath,
+      extra: const QrScannerArgs(
+        title: 'Scan QR to Investigate',
+        returnRaw: true,
+      ),
+    );
+    if (raw == null || !mounted) return;
+    final token = DeepLinkNormalizer.extractRewardTokenFromRaw(raw) ?? raw;
+    _qrLookupCtrl.text = token.trim();
+    await _investigateQr(token);
+  }
+
+  Widget _buildInvestigateView(Business? business) {
+    final theme = Theme.of(context);
+    final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Investigate Single QR Code',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Type the printed code from any QR sticker (or scan it) to inspect its status, lot, product, and claimant Carpenter.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _qrLookupCtrl,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _investigateQr(),
+                        decoration: InputDecoration(
+                          labelText: 'QR Code Token',
+                          hintText: 'e.g. a1b2c3d4...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _qrLookupCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    setState(() {
+                                      _qrLookupCtrl.clear();
+                                      _lookupResults = const [];
+                                      _lookupSearched = false;
+                                      _lookupError = null;
+                                    });
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: 'Scan QR with Camera',
+                      onPressed: _scanQrForInvestigation,
+                      icon: const Icon(Icons.qr_code_scanner),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _lookupLoading ? null : _investigateQr,
+                    icon: const Icon(Icons.manage_search),
+                    label: Text(
+                      _lookupLoading ? 'Searching...' : 'Investigate QR',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_lookupLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_lookupError != null)
+          EmptyStateView(
+            icon: Icons.error_outline,
+            title: 'QR Lookup Failed',
+            subtitle: _lookupError,
+            action: OutlinedButton(
+              onPressed: _investigateQr,
+              child: const Text('Retry'),
+            ),
+          )
+        else if (_lookupSearched && _lookupResults.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: EmptyStateView(
+              icon: Icons.qr_code_2,
+              title: 'No matching QR code found',
+              subtitle:
+                  'Check the code characters printed below the QR sticker and try again.',
+            ),
+          )
+        else
+          ..._lookupResults.map((item) {
+            final carp = item.carpenterProfile;
+            final statusLabel = item.isClaimed
+                ? 'Claimed${item.claimStatus != null ? ' (${item.claimStatus!.label})' : ''}'
+                : item.qrStatus.label;
+            final statusColor = item.isClaimed
+                ? Colors.blue
+                : item.qrStatus == RewardQrStatus.active
+                    ? Colors.green
+                    : theme.colorScheme.error;
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.qr_code_2, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SelectableText(
+                            item.token,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        StatusBadge(
+                          label: statusLabel,
+                          color: statusColor,
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 18),
+                    _DetailRow('Product', item.formattedProductDisplayName),
+                    _DetailRow(
+                      'Lot',
+                      '${item.lotCode} (${item.lotStatus.label})',
+                    ),
+                    _DetailRow(
+                      'Points',
+                      '${item.claimPoints ?? item.lotPoints} pts',
+                    ),
+                    if (item.lotExpiresAt != null)
+                      _DetailRow(
+                        'Lot Expiry',
+                        DateFormat('dd MMM yyyy')
+                            .format(item.lotExpiresAt!.toLocal()),
+                      ),
+                    if (item.claimedAt != null)
+                      _DetailRow(
+                        'Claimed At',
+                        dateFmt.format(item.claimedAt!.toLocal()),
+                      ),
+                    if (carp != null) ...[
+                      const SizedBox(height: 10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _navigator.openMemberDetail(
+                          context,
+                          member: NetworkMemberItem(profile: carp),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer
+                                .withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              UserAvatar(
+                                name: carp.fullName,
+                                photoUrl: carp.photoUrl,
+                                radius: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Claimed by ${carp.fullName}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    if (carp.mobile.isNotEmpty)
+                                      Text(
+                                        carp.mobile,
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Earned: ${item.carpenterLifetimeEarnedPoints} pts • '
+                                      'Available: ${item.carpenterAvailablePoints} pts • '
+                                      'Redeemed: ${item.carpenterLifetimeRedeemedPoints} pts',
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else if (business != null &&
+                        item.qrStatus == RewardQrStatus.active) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () async {
+                            try {
+                              await _rewardRepo.revokeQrCode(
+                                businessId: business.id,
+                                qrCodeId: item.qrCodeId,
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('QR code deactivated.'),
+                                  ),
+                                );
+                                _investigateQr();
+                              }
+                            } on AppFailure catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(e.message)),
+                                );
+                              }
+                            }
+                          },
+                          icon: Icon(
+                            Icons.block_outlined,
+                            size: 18,
+                            color: theme.colorScheme.error,
+                          ),
+                          label: Text(
+                            'Deactivate QR',
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
     );
   }
 
@@ -959,7 +1306,7 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
           (p) => Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
-              title: Text(p.name),
+              title: Text(p.formattedDisplayName),
               subtitle: Text(
                 p.rewardPoints > 0
                     ? '${p.rewardPoints} pts per scan'

@@ -148,6 +148,10 @@ class _CarpenterRewardsTabState extends State<CarpenterRewardsTab> {
     final theme = Theme.of(context);
     final totalPoints =
         _balances.fold<int>(0, (sum, b) => sum + b.availablePoints);
+    final totalLifetimeEarned =
+        _balances.fold<int>(0, (sum, b) => sum + b.lifetimeEarnedPoints);
+    final totalLifetimeRedeemed =
+        _balances.fold<int>(0, (sum, b) => sum + b.lifetimeRedeemedPoints);
 
     return Scaffold(
       appBar: AppBar(
@@ -181,33 +185,73 @@ class _CarpenterRewardsTabState extends State<CarpenterRewardsTab> {
                         color: theme.colorScheme.primaryContainer,
                         child: Padding(
                           padding: const EdgeInsets.all(18),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Total Available Points',
-                                      style: theme.textTheme.labelLarge?.copyWith(
-                                        color: theme.colorScheme.onPrimaryContainer,
-                                      ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Total Points Earned So Far',
+                                          style: theme.textTheme.labelLarge
+                                              ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onPrimaryContainer,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '$totalLifetimeEarned pts',
+                                          style: theme.textTheme.headlineMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                                color: theme.colorScheme
+                                                    .onPrimaryContainer,
+                                              ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '$totalPoints pts',
-                                      style: theme.textTheme.headlineMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: theme.colorScheme.onPrimaryContainer,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                  FilledButton.icon(
+                                    onPressed: _scanRewardQr,
+                                    icon: const Icon(Icons.qr_code_scanner),
+                                    label: const Text('Scan'),
+                                  ),
+                                ],
                               ),
-                              FilledButton.icon(
-                                onPressed: _scanRewardQr,
-                                icon: const Icon(Icons.qr_code_scanner),
-                                label: const Text('Scan'),
+                              const SizedBox(height: 12),
+                              Divider(
+                                height: 1,
+                                color: theme.colorScheme.onPrimaryContainer
+                                    .withValues(alpha: 0.2),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Available: $totalPoints pts',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: theme
+                                                .colorScheme.onPrimaryContainer,
+                                          ),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Redeemed: $totalLifetimeRedeemed pts',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: theme
+                                          .colorScheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -253,8 +297,15 @@ class _CarpenterRewardsTabState extends State<CarpenterRewardsTab> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${b.availablePoints} pts'
+                                      'Available: ${b.availablePoints} pts'
                                       '${b.availableRupees != null ? ' (≈ ₹${b.availableRupees!.toStringAsFixed(0)})' : ''}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Earned so far: ${b.lifetimeEarnedPoints} pts • Redeemed: ${b.lifetimeRedeemedPoints} pts',
+                                      style: theme.textTheme.bodySmall,
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
@@ -367,7 +418,9 @@ class _CarpenterRewardsTabState extends State<CarpenterRewardsTab> {
                                   itemBuilder: (context, c, index) => Card(
                                     margin: EdgeInsets.zero,
                                     child: ListTile(
-                                      title: Text(c.productName ?? 'Product'),
+                                      title: Text(
+                                        c.formattedProductDisplayName,
+                                      ),
                                       subtitle: Text(
                                         '${c.manufacturerName ?? ''} • +${c.points} pts'
                                         '${c.createdAt != null ? ' • ${DateFormat('dd MMM').format(c.createdAt!.toLocal())}' : ''}',

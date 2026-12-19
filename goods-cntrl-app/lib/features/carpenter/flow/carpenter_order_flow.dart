@@ -20,7 +20,7 @@ import '../launcher/carpenter_order_launcher.dart';
 
 class _CarpenterOrderState extends Equatable {
   const _CarpenterOrderState({
-    this.distributor,
+    this.partner,
     this.manufacturerBusinessId,
     this.items = const [],
     this.notes,
@@ -28,12 +28,11 @@ class _CarpenterOrderState extends Equatable {
     this.guestMobile,
     this.guestAddress,
     this.guestPincode,
-    this.guestNotes,
     this.guestStepDone = false,
     this.createdOrderId,
   });
 
-  final Business? distributor;
+  final CarpenterOrderPartner? partner;
   final String? manufacturerBusinessId;
   final List<OrderItemDraft> items;
   final String? notes;
@@ -41,12 +40,11 @@ class _CarpenterOrderState extends Equatable {
   final String? guestMobile;
   final String? guestAddress;
   final String? guestPincode;
-  final String? guestNotes;
   final bool guestStepDone;
   final String? createdOrderId;
 
   _CarpenterOrderState copyWith({
-    Business? distributor,
+    CarpenterOrderPartner? partner,
     String? manufacturerBusinessId,
     List<OrderItemDraft>? items,
     String? notes,
@@ -54,12 +52,11 @@ class _CarpenterOrderState extends Equatable {
     String? guestMobile,
     String? guestAddress,
     String? guestPincode,
-    String? guestNotes,
     bool? guestStepDone,
     String? createdOrderId,
   }) {
     return _CarpenterOrderState(
-      distributor: distributor ?? this.distributor,
+      partner: partner ?? this.partner,
       manufacturerBusinessId:
           manufacturerBusinessId ?? this.manufacturerBusinessId,
       items: items ?? this.items,
@@ -68,7 +65,6 @@ class _CarpenterOrderState extends Equatable {
       guestMobile: guestMobile ?? this.guestMobile,
       guestAddress: guestAddress ?? this.guestAddress,
       guestPincode: guestPincode ?? this.guestPincode,
-      guestNotes: guestNotes ?? this.guestNotes,
       guestStepDone: guestStepDone ?? this.guestStepDone,
       createdOrderId: createdOrderId ?? this.createdOrderId,
     );
@@ -76,7 +72,7 @@ class _CarpenterOrderState extends Equatable {
 
   @override
   List<Object?> get props => [
-        distributor,
+        partner,
         manufacturerBusinessId,
         items,
         notes,
@@ -84,7 +80,6 @@ class _CarpenterOrderState extends Equatable {
         guestMobile,
         guestAddress,
         guestPincode,
-        guestNotes,
         guestStepDone,
         createdOrderId,
       ];
@@ -109,12 +104,12 @@ class CarpenterOrderFlowPage extends StatelessWidget {
       },
       onGeneratePages: (state, pages) => [
         MaterialPage(
-          child: _SelectDistributorAndItemsStep(
+          child: _SelectPartnerAndItemsStep(
             carpenterUserId: args.carpenterUserId,
             initialProduct: args.initialProduct,
           ),
         ),
-        if (state.distributor != null && state.items.isNotEmpty)
+        if (state.partner != null && state.items.isNotEmpty)
           MaterialPage(
             child: _GuestReferenceStep(flowState: state),
           ),
@@ -130,8 +125,8 @@ class CarpenterOrderFlowPage extends StatelessWidget {
   }
 }
 
-class _SelectDistributorAndItemsStep extends StatefulWidget {
-  const _SelectDistributorAndItemsStep({
+class _SelectPartnerAndItemsStep extends StatefulWidget {
+  const _SelectPartnerAndItemsStep({
     required this.carpenterUserId,
     this.initialProduct,
   });
@@ -140,18 +135,18 @@ class _SelectDistributorAndItemsStep extends StatefulWidget {
   final Product? initialProduct;
 
   @override
-  State<_SelectDistributorAndItemsStep> createState() =>
-      _SelectDistributorAndItemsStepState();
+  State<_SelectPartnerAndItemsStep> createState() =>
+      _SelectPartnerAndItemsStepState();
 }
 
-class _SelectDistributorAndItemsStepState
-    extends State<_SelectDistributorAndItemsStep> {
+class _SelectPartnerAndItemsStepState
+    extends State<_SelectPartnerAndItemsStep> {
   final _businessRepo = getIt<BusinessRepository>();
   final _productRepo = getIt<ProductRepository>();
 
-  List<Business> _distributors = const [];
+  List<CarpenterOrderPartner> _partners = const [];
   List<Product> _products = const [];
-  Business? _selectedDistributor;
+  CarpenterOrderPartner? _selectedPartner;
   String? _selectedManufacturerId;
   final Map<String, OrderItemDraft> _cart = {};
   bool _loading = true;
@@ -165,9 +160,8 @@ class _SelectDistributorAndItemsStepState
       _selectedManufacturerId = p.manufacturerBusinessId;
       _cart[p.id] = OrderItemDraft(
         productId: p.id,
-        productName: p.name,
+        productName: p.formattedDisplayName,
         quantity: 1,
-        unit: p.unit,
       );
     }
     _load();
@@ -180,16 +174,25 @@ class _SelectDistributorAndItemsStepState
     });
     try {
       final results = await Future.wait([
-        _businessRepo.getConnectedDistributorsForCarpenter(widget.carpenterUserId),
+        _businessRepo.getCarpenterOrderPartners(),
         _productRepo.getProducts(activeOnly: true),
       ]);
-      final dists = results[0] as List<Business>;
+      final partners = results[0] as List<CarpenterOrderPartner>;
       final prods = results[1] as List<Product>;
       if (mounted) {
         setState(() {
-          _distributors = dists;
+          _partners = partners;
           _products = prods;
-          if (dists.isNotEmpty) _selectedDistributor = dists.first;
+          if (partners.isNotEmpty) {
+            if (_selectedManufacturerId != null) {
+              _selectedPartner = partners.firstWhere(
+                (p) => p.manufacturerIds.contains(_selectedManufacturerId),
+                orElse: () => partners.first,
+              );
+            } else {
+              _selectedPartner = partners.first;
+            }
+          }
         });
       }
     } catch (e) {
@@ -199,6 +202,18 @@ class _SelectDistributorAndItemsStepState
     }
   }
 
+  void _onPartnerChanged(CarpenterOrderPartner? next) {
+    setState(() {
+      _selectedPartner = next;
+      if (next != null &&
+          _selectedManufacturerId != null &&
+          !next.manufacturerIds.contains(_selectedManufacturerId)) {
+        _cart.clear();
+        _selectedManufacturerId = null;
+      }
+    });
+  }
+
   void _updateQty(Product product, double delta) {
     setState(() {
       if (_selectedManufacturerId != null &&
@@ -206,7 +221,9 @@ class _SelectDistributorAndItemsStepState
           _cart.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('One order can only include products from one Manufacturer.'),
+            content: Text(
+              'One order can only include products from one Manufacturer.',
+            ),
           ),
         );
         return;
@@ -221,9 +238,8 @@ class _SelectDistributorAndItemsStepState
         _selectedManufacturerId = product.manufacturerBusinessId;
         _cart[product.id] = OrderItemDraft(
           productId: product.id,
-          productName: product.name,
+          productName: product.formattedDisplayName,
           quantity: nextQty,
-          unit: product.unit,
         );
       }
     });
@@ -231,6 +247,16 @@ class _SelectDistributorAndItemsStepState
 
   @override
   Widget build(BuildContext context) {
+    final visibleProducts = _selectedPartner == null
+        ? _products
+        : _products
+            .where(
+              (p) => _selectedPartner!.manufacturerIds.contains(
+                p.manufacturerBusinessId,
+              ),
+            )
+            .toList();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Step 1: Select Products')),
       body: _loading
@@ -240,49 +266,59 @@ class _SelectDistributorAndItemsStepState
                   icon: Icons.error_outline,
                   title: 'Failed to load catalog',
                   subtitle: _error,
-                  action: OutlinedButton(onPressed: _load, child: const Text('Retry')),
+                  action: OutlinedButton(
+                    onPressed: _load,
+                    child: const Text('Retry'),
+                  ),
                 )
-              : _distributors.isEmpty
+              : _partners.isEmpty
                   ? const EmptyStateView(
                       icon: Icons.storefront_outlined,
-                      title: 'No connected Distributors',
-                      subtitle: 'Connect to a Distributor via invite code in Profile.',
+                      title: 'No connected Dealers or Distributors',
+                      subtitle:
+                          'Connect to a Dealer or Distributor via invite code in Profile.',
                     )
                   : Column(
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                          child: DropdownButtonFormField<Business>(
-                            initialValue: _selectedDistributor,
+                          child: DropdownButtonFormField<CarpenterOrderPartner>(
+                            initialValue: _selectedPartner,
+                            isExpanded: true,
                             decoration: const InputDecoration(
-                              labelText: 'Order via Distributor *',
+                              labelText: 'Order via Dealer / Distributor *',
                             ),
-                            items: _distributors
+                            items: _partners
                                 .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d,
-                                    child: Text(d.businessName),
+                                  (p) => DropdownMenuItem(
+                                    value: p,
+                                    child: Text(
+                                      p.displayLabel,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 )
                                 .toList(),
-                            onChanged: (v) =>
-                                setState(() => _selectedDistributor = v),
+                            onChanged: _onPartnerChanged,
                           ),
                         ),
                         Expanded(
-                          child: _products.isEmpty
+                          child: visibleProducts.isEmpty
                               ? const EmptyStateView(
                                   icon: Icons.inventory_2_outlined,
                                   title: 'No products available',
+                                  subtitle:
+                                      'No active products found for this partner.',
                                 )
                               : ListView.separated(
                                   padding: const EdgeInsets.all(16),
-                                  itemCount: _products.length,
+                                  itemCount: visibleProducts.length,
                                   separatorBuilder: (_, _) =>
                                       const SizedBox(height: 10),
                                   itemBuilder: (context, index) {
-                                    final product = _products[index];
-                                    final qty = _cart[product.id]?.quantity ?? 0;
+                                    final product = visibleProducts[index];
+                                    final qty =
+                                        _cart[product.id]?.quantity ?? 0;
                                     return Card(
                                       child: ListTile(
                                         onTap: () => context.push(
@@ -292,19 +328,15 @@ class _SelectDistributorAndItemsStepState
                                           ),
                                         ),
                                         title: Text(
-                                          product.name,
+                                          product.formattedDisplayName,
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        subtitle: Text(
-                                          [
-                                            if (product.manufacturerName != null)
-                                              product.manufacturerName!,
-                                            if (product.unit != null)
-                                              'Unit: ${product.unit}',
-                                          ].join(' • '),
-                                        ),
+                                        subtitle: product.manufacturerName !=
+                                                null
+                                            ? Text(product.manufacturerName!)
+                                            : null,
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -313,7 +345,8 @@ class _SelectDistributorAndItemsStepState
                                                 Icons.remove_circle_outline,
                                               ),
                                               onPressed: qty > 0
-                                                  ? () => _updateQty(product, -1)
+                                                  ? () =>
+                                                      _updateQty(product, -1)
                                                   : null,
                                             ),
                                             Text(
@@ -341,14 +374,14 @@ class _SelectDistributorAndItemsStepState
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: FilledButton(
-                              onPressed: (_selectedDistributor != null &&
+                              onPressed: (_selectedPartner != null &&
                                       _selectedManufacturerId != null &&
                                       _cart.isNotEmpty)
                                   ? () => context
                                       .flow<_CarpenterOrderState>()
                                       .update(
                                         (s) => s.copyWith(
-                                          distributor: _selectedDistributor,
+                                          partner: _selectedPartner,
                                           manufacturerBusinessId:
                                               _selectedManufacturerId,
                                           items: _cart.values.toList(),
@@ -356,7 +389,7 @@ class _SelectDistributorAndItemsStepState
                                       )
                                   : null,
                               child: Text(
-                                'Next: Guest Reference (${_cart.length} items)',
+                                'Next: Customer Details (${_cart.length} items)',
                               ),
                             ),
                           ),
@@ -385,6 +418,17 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
   final _orderNotesCtrl = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    final s = widget.flowState;
+    _nameCtrl.text = s.guestName ?? '';
+    _mobileCtrl.text = s.guestMobile ?? '';
+    _addressCtrl.text = s.guestAddress ?? '';
+    _pincodeCtrl.text = s.guestPincode ?? '';
+    _orderNotesCtrl.text = s.notes ?? '';
+  }
+
+  @override
   void dispose() {
     _nameCtrl.dispose();
     _mobileCtrl.dispose();
@@ -410,28 +454,57 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
 
   @override
   Widget build(BuildContext context) {
+    final partnerRole = widget.flowState.partner?.partnerBusinessType.label ??
+        'Partner';
     return Scaffold(
-      appBar: AppBar(title: const Text('Step 2: Guest & Notes (Optional)')),
+      appBar: AppBar(title: const Text('Step 2: Customer / Guest Details *')),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            Text(
+              'Enter the site customer details for this order. Note: Customer details are kept confidential and are not visible to Dealers or Distributors.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
               inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(
-                labelText: 'Guest / Customer Name (Optional)',
+                labelText: 'Customer / Guest Name *',
+                prefixIcon: Icon(Icons.person_outline),
+              ),
+              validator: (v) => TextInputRules.validate(
+                v,
+                allowedPattern: TextInputRules.personNameAllowed,
+                fieldName: 'Customer name',
+                required: true,
               ),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _mobileCtrl,
               keyboardType: TextInputType.phone,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[\d+\- ]')),
+                LengthLimitingTextInputFormatter(15),
+              ],
               decoration: const InputDecoration(
-                labelText: 'Guest Mobile (Optional)',
+                labelText: 'Customer / Guest Mobile *',
+                prefixIcon: Icon(Icons.phone_outlined),
               ),
+              validator: (v) {
+                final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
+                if (digits.isEmpty) return 'Customer mobile is required';
+                if (digits.length < 8) {
+                  return 'Enter a valid mobile number (at least 8 digits)';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -439,9 +512,12 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
               maxLines: 2,
               inputFormatters: [TextInputRules.addressOrNotesFormatter],
               decoration: const InputDecoration(
-                labelText: 'Guest Site Address (Optional)',
+                labelText: 'Customer Site Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Customer site address is required'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -452,22 +528,19 @@ class _GuestReferenceStepState extends State<_GuestReferenceStep> {
                 LengthLimitingTextInputFormatter(6),
               ],
               decoration: const InputDecoration(
-                labelText: 'Guest Pincode (Required if address given)',
+                labelText: 'Customer Site Pincode *',
                 hintText: '6-digit pincode',
                 prefixIcon: Icon(Icons.pin_drop_outlined),
               ),
-              validator: (v) => validatePincode(
-                v,
-                required: _addressCtrl.text.trim().isNotEmpty,
-              ),
+              validator: (v) => validatePincode(v, required: true),
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _orderNotesCtrl,
               maxLines: 2,
               inputFormatters: [TextInputRules.addressOrNotesFormatter],
-              decoration: const InputDecoration(
-                labelText: 'Order Notes for Distributor (Optional)',
+              decoration: InputDecoration(
+                labelText: 'Order Notes for $partnerRole (Optional)',
               ),
             ),
             const SizedBox(height: 24),
@@ -503,9 +576,11 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
     setState(() => _submitting = true);
     try {
       final s = widget.flowState;
+      final partner = s.partner!;
       final orderId = await _orderRepo.createOrder(
         manufacturerBusinessId: s.manufacturerBusinessId!,
-        distributorBusinessId: s.distributor!.id,
+        distributorBusinessId: partner.upstreamDistributorId,
+        dealerBusinessId: partner.isDealer ? partner.partnerBusinessId : null,
         carpenterUserId: widget.carpenterUserId,
         items: s.items,
         notes: s.notes,
@@ -521,7 +596,9 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
       }
     } on AppFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -531,6 +608,7 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
   @override
   Widget build(BuildContext context) {
     final s = widget.flowState;
+    final partner = s.partner;
     return Scaffold(
       appBar: AppBar(title: const Text('Step 3: Review & Submit')),
       body: ListView(
@@ -539,8 +617,8 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
           Card(
             child: ListTile(
               leading: const Icon(Icons.storefront_outlined),
-              title: const Text('Distributor'),
-              subtitle: Text(s.distributor?.businessName ?? '-'),
+              title: Text(partner?.isDealer == true ? 'Dealer' : 'Distributor'),
+              subtitle: Text(partner?.displayLabel ?? '-'),
             ),
           ),
           const SizedBox(height: 12),
@@ -561,9 +639,9 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
                       child: Row(
                         children: [
                           Expanded(child: Text(i.productName)),
+                          const SizedBox(width: 8),
                           Text(
-                            'x ${i.quantity.toStringAsFixed(0)}'
-                            '${i.unit != null ? ' ${i.unit}' : ''}',
+                            'x ${i.quantity.toStringAsFixed(0)}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ],
@@ -579,7 +657,7 @@ class _ReviewOrderStepState extends State<_ReviewOrderStep> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.person_outline),
-                title: Text('Guest: ${s.guestName}'),
+                title: Text('Customer: ${s.guestName}'),
                 subtitle: Text(
                   [
                     if (s.guestMobile != null && s.guestMobile!.isNotEmpty)

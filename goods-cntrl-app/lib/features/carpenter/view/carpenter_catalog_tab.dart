@@ -161,7 +161,8 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Search products by name or SKU...',
+                hintText:
+                    'Search by product name, product code, or finishing code...',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(
@@ -201,50 +202,56 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                           icon: Icons.inventory_2_outlined,
                           title: 'No products found',
                           subtitle:
-                              'Products from your connected Distributors & Manufacturers appear here.',
+                              'Products from your connected Dealers, Distributors & Manufacturers appear here.',
                         ),
-                        itemBuilder: (context, product, _) => Card(
-                          child: ListTile(
-                            onTap: () => _openProductDetail(product),
-                            title: Text(
-                              product.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                        itemBuilder: (context, product, _) {
+                          final subtitleParts = [
+                            if (product.manufacturerName != null &&
+                                product.manufacturerName!.trim().isNotEmpty)
+                              product.manufacturerName!.trim(),
+                            if (product.description != null &&
+                                product.description!.trim().isNotEmpty)
+                              product.description!.trim(),
+                          ];
+                          return Card(
+                            child: ListTile(
+                              onTap: () => _openProductDetail(product),
+                              title: Text(
+                                product.formattedDisplayName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: subtitleParts.isEmpty
+                                  ? null
+                                  : Text(
+                                      subtitleParts.join(' • '),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (product.hasPdfUrl)
+                                    IconButton(
+                                      tooltip: 'Open PDF Reference',
+                                      icon: const Icon(
+                                        Icons.picture_as_pdf_outlined,
+                                      ),
+                                      onPressed: () => launchExternalUrl(
+                                        context,
+                                        product.pdfUrl!,
+                                      ),
+                                    ),
+                                  FilledButton.tonal(
+                                    onPressed: () => _startOrder(product),
+                                    child: const Text('Order'),
+                                  ),
+                                ],
                               ),
                             ),
-                            subtitle: Text(
-                              [
-                                if (product.manufacturerName != null)
-                                  product.manufacturerName!,
-                                if (product.unit != null) 'Unit: ${product.unit}',
-                                if (product.description != null)
-                                  product.description!,
-                              ].join(' • '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (product.hasPdfUrl)
-                                  IconButton(
-                                    tooltip: 'Open PDF Reference',
-                                    icon: const Icon(
-                                      Icons.picture_as_pdf_outlined,
-                                    ),
-                                    onPressed: () => launchExternalUrl(
-                                      context,
-                                      product.pdfUrl!,
-                                    ),
-                                  ),
-                                FilledButton.tonal(
-                                  onPressed: () => _startOrder(product),
-                                  child: const Text('Order'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
           ),
         ],

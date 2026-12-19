@@ -151,6 +151,9 @@ class _RewardLotDetailPageState extends State<RewardLotDetailPage> {
             notes: _lot.notes,
             productName: _lot.productName,
             productSku: _lot.productSku,
+            productFinishingCode: _lot.productFinishingCode,
+            productDimension: _lot.productDimension,
+            productThickness: _lot.productThickness,
             claimedCount: _lot.claimedCount,
             createdAt: _lot.createdAt,
           );
@@ -204,8 +207,8 @@ class _RewardLotDetailPageState extends State<RewardLotDetailPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _lot.productName ?? 'Reward QR',
-                  style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                  _lot.formattedProductDisplayName,
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                   textAlign: TextAlign.center,
@@ -304,7 +307,7 @@ class _RewardLotDetailPageState extends State<RewardLotDetailPage> {
                       children: [
                         Expanded(
                           child: Text(
-                            _lot.productName ?? 'Product',
+                            _lot.formattedProductDisplayName,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),

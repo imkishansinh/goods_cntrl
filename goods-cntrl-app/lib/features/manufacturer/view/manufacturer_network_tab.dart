@@ -15,6 +15,7 @@ import '../../../data/repositories/business_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../launcher/manufacturer_config_launcher.dart';
 import '../navigation/manufacturer_navigator.dart';
 
 class ManufacturerNetworkTab extends StatefulWidget {
@@ -32,6 +33,7 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
 
   List<NetworkMemberItem> _members = const [];
   bool _showDistributors = true;
+  bool _showDealers = true;
   bool _showCarpenters = true;
   String _searchQuery = '';
   int _page = 0;
@@ -65,7 +67,7 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
     final business = context.read<AuthBloc>().state.primaryBusiness;
     if (business == null) return;
 
-    if (!_showDistributors && !_showCarpenters) {
+    if (!_showDistributors && !_showDealers && !_showCarpenters) {
       setState(() {
         _members = const [];
         _hasMore = false;
@@ -92,6 +94,7 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
       final res = await _businessRepo.getNetworkMembersForManufacturer(
         manufacturerBusinessId: business.id,
         includeDistributors: _showDistributors,
+        includeDealers: _showDealers,
         includeCarpenters: _showCarpenters,
         searchQuery: _searchQuery.trim().isEmpty ? null : _searchQuery.trim(),
         page: nextPage,
@@ -126,8 +129,10 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
   Widget build(BuildContext context) {
     final business = context.watch<AuthBloc>().state.primaryBusiness;
     final theme = Theme.of(context);
-    final isFiltered =
-        !_showDistributors || !_showCarpenters || _searchQuery.trim().isNotEmpty;
+    final isFiltered = !_showDistributors ||
+        !_showDealers ||
+        !_showCarpenters ||
+        _searchQuery.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -141,6 +146,12 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Business Configuration',
+            icon: const Icon(Icons.tune_outlined),
+            onPressed: () =>
+                getIt<ManufacturerConfigLauncher>().launch(context),
+          ),
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
@@ -189,61 +200,87 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
                   onChanged: _onSearchChanged,
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        setState(() => _showDistributors = !_showDistributors);
-                        _load(reset: true);
-                      },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Checkbox(
-                            value: _showDistributors,
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) {
-                              setState(() => _showDistributors = v ?? false);
-                              _load(reset: true);
-                            },
-                          ),
-                          const Text('Distributor'),
-                          const SizedBox(width: 8),
-                        ],
-                      ),
-                    ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        setState(() => _showCarpenters = !_showCarpenters);
-                        _load(reset: true);
-                      },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Checkbox(
-                            value: _showCarpenters,
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) {
-                              setState(() => _showCarpenters = v ?? false);
-                              _load(reset: true);
-                            },
-                          ),
-                          const Text('Carpenter'),
-                          const SizedBox(width: 8),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    if (!_loading && _error == null)
-                      Text(
-                        '${_members.length}${_hasMore ? '+' : ''} shown',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          setState(
+                            () => _showDistributors = !_showDistributors,
+                          );
+                          _load(reset: true);
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: _showDistributors,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (v) {
+                                setState(() => _showDistributors = v ?? false);
+                                _load(reset: true);
+                              },
+                            ),
+                            const Text('Distributor'),
+                            const SizedBox(width: 6),
+                          ],
                         ),
                       ),
-                  ],
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          setState(() => _showDealers = !_showDealers);
+                          _load(reset: true);
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: _showDealers,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (v) {
+                                setState(() => _showDealers = v ?? false);
+                                _load(reset: true);
+                              },
+                            ),
+                            const Text('Dealer'),
+                            const SizedBox(width: 6),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          setState(() => _showCarpenters = !_showCarpenters);
+                          _load(reset: true);
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: _showCarpenters,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (v) {
+                                setState(() => _showCarpenters = v ?? false);
+                                _load(reset: true);
+                              },
+                            ),
+                            const Text('Carpenter'),
+                            const SizedBox(width: 10),
+                          ],
+                        ),
+                      ),
+                      if (!_loading && _error == null)
+                        Text(
+                          '${_members.length}${_hasMore ? '+' : ''} shown',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -350,6 +387,25 @@ class _NetworkMemberCard extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
+                    if (item.business != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        item.business!.displayNameWithShortCode,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    if (item.parentDistributorName != null &&
+                        item.parentDistributorName!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'via ${item.parentDistributorName}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       user.mobile,
@@ -364,11 +420,15 @@ class _NetworkMemberCard extends StatelessWidget {
                       children: [
                         StatusBadge(
                           label: user.userType.label,
-                          color:
-                              item.isDistributor ? Colors.teal : Colors.indigo,
+                          color: item.isDistributor
+                              ? Colors.teal
+                              : item.isDealer
+                                  ? Colors.deepOrange.shade700
+                                  : Colors.indigo,
                         ),
-                        if (item.isPendingApproval)
-                          StatusBadge.access(item.connection!.status),
+                        if (item.isPendingApproval &&
+                            item.effectiveAccessStatus != null)
+                          StatusBadge.access(item.effectiveAccessStatus!),
                       ],
                     ),
                   ],

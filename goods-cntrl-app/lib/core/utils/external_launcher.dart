@@ -28,6 +28,21 @@ String? validateOptionalHttpUrl(String? value) {
   return null;
 }
 
+/// Validates a mandatory public PDF link (such as a public Google Drive link).
+String? validateRequiredPublicPdfUrl(String? value) {
+  final trimmed = value?.trim() ?? '';
+  if (trimmed.isEmpty) {
+    return 'Public Google Drive PDF link is required';
+  }
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null ||
+      !(uri.scheme == 'http' || uri.scheme == 'https') ||
+      uri.host.isEmpty) {
+    return 'Enter a valid public link starting with https://';
+  }
+  return null;
+}
+
 /// Opens the system phone dialer for [mobile].
 Future<void> launchPhoneCall(BuildContext context, String mobile) async {
   final cleaned = mobile.replaceAll(RegExp(r'[^\d+]'), '');

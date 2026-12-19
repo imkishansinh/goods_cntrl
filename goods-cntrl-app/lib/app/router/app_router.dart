@@ -16,6 +16,12 @@ import '../../features/carpenter/flow/carpenter_order_flow.dart';
 import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
 import '../../features/carpenter/view/carpenter_catalog_tab.dart';
 import '../../features/carpenter/view/carpenter_orders_tab.dart';
+import '../../features/dealer/flow/dealer_order_flow.dart';
+import '../../features/dealer/launcher/dealer_order_launcher.dart';
+import '../../features/dealer/view/dealer_carpenters_tab.dart';
+import '../../features/dealer/view/dealer_orders_tab.dart';
+import '../../features/dealer/view/dealer_payments_tab.dart';
+import '../../features/dealer/view/dealer_products_tab.dart';
 import '../../features/distributor/flow/distributor_order_flow.dart';
 import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/view/distributor_carpenters_tab.dart';
@@ -24,9 +30,11 @@ import '../../features/distributor/view/distributor_payments_tab.dart';
 import '../../features/distributor/view/distributor_products_tab.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
 import '../../features/kyc/view/kyc_upload_page.dart';
+import '../../features/manufacturer/launcher/manufacturer_config_launcher.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
+import '../../features/manufacturer/view/manufacturer_config_page.dart';
 import '../../features/manufacturer/view/manufacturer_network_tab.dart';
 import '../../features/manufacturer/view/manufacturer_orders_tab.dart';
 import '../../features/manufacturer/view/manufacturer_payments_tab.dart';
@@ -66,6 +74,7 @@ class _GoRouterRefreshStream extends ChangeNotifier {
 String _roleHomeFor(UserType? userType) => switch (userType) {
       UserType.manufacturer => '/manufacturer/orders',
       UserType.distributor => '/distributor/orders',
+      UserType.dealer => '/dealer/orders',
       UserType.carpenter => '/carpenter/catalog',
       _ => '/manufacturer/orders',
     };
@@ -273,6 +282,10 @@ GoRouter createAppRouter(
         ),
       ),
       GoRoute(
+        path: ManufacturerConfigLauncher.routePath,
+        builder: (_, _) => const ManufacturerConfigPage(),
+      ),
+      GoRoute(
         path: UserEditorLauncher.routePath,
         redirect: (_, state) =>
             state.extra is UserEditorArgs ? null : '/manufacturer/network',
@@ -296,6 +309,14 @@ GoRouter createAppRouter(
             : '/distributor/orders',
         builder: (_, state) => DistributorOrderFlowPage(
           args: state.extra! as DistributorOrderArgs,
+        ),
+      ),
+      GoRoute(
+        path: DealerOrderLauncher.routePath,
+        redirect: (_, state) =>
+            state.extra is DealerOrderArgs ? null : '/dealer/orders',
+        builder: (_, state) => DealerOrderFlowPage(
+          args: state.extra! as DealerOrderArgs,
         ),
       ),
       GoRoute(
@@ -469,9 +490,9 @@ GoRouter createAppRouter(
               label: 'Payments',
             ),
             NavigationDestination(
-              icon: Icon(Icons.handyman_outlined),
-              selectedIcon: Icon(Icons.handyman),
-              label: 'Carpenters',
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups),
+              label: 'Network',
             ),
           ],
         ),
@@ -505,6 +526,69 @@ GoRouter createAppRouter(
               GoRoute(
                 path: '/distributor/carpenters',
                 builder: (_, _) => const DistributorCarpentersTab(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // Dealer Shell
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => _RoleNavShell(
+          navigationShell: shell,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              selectedIcon: Icon(Icons.receipt_long),
+              label: 'Orders',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2),
+              label: 'Products',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.payments_outlined),
+              selectedIcon: Icon(Icons.payments),
+              label: 'Payments',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.handyman_outlined),
+              selectedIcon: Icon(Icons.handyman),
+              label: 'Carpenters',
+            ),
+          ],
+        ),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dealer/orders',
+                builder: (_, _) => const DealerOrdersTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dealer/products',
+                builder: (_, _) => const DealerProductsTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dealer/payments',
+                builder: (_, _) => const DealerPaymentsTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dealer/carpenters',
+                builder: (_, _) => const DealerCarpentersTab(),
               ),
             ],
           ),

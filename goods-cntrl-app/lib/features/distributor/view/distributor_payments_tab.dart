@@ -7,11 +7,14 @@ import '../../../core/errors/failures.dart';
 import '../../../core/utils/date_buckets.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
+import '../../../core/widgets/manufacturer_offer_banner_card.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
+import '../../../domain/models/business.dart';
 import '../../../domain/models/order.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
@@ -26,9 +29,11 @@ class DistributorPaymentsTab extends StatefulWidget {
 
 class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
   final _orderRepo = getIt<OrderRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<DistributorNavigator>();
   PaymentDueBucket? _selectedBucket;
   List<OrderModel> _orders = const [];
+  List<ManufacturerOrderOffer> _offers = const [];
   int _page = 0;
   bool _hasMore = false;
   bool _loading = true;
@@ -67,15 +72,24 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
 
     try {
       final nextPage = reset ? 0 : _page + 1;
-      final res = await _orderRepo.getOrdersForDistributor(
+      final ordersFuture = _orderRepo.getOrdersForDistributor(
         business.id,
-        orderType: OrderType.carpenter,
+        actionableReceivablesOnly: true,
         pendingPaymentsOnly: true,
         page: nextPage,
       );
+      final offersFuture = reset
+          ? _businessRepo
+              .getVisibleManufacturerOrderOffers()
+              .catchError((_) => _offers)
+          : Future.value(_offers);
+
+      final res = await ordersFuture;
+      final offers = await offersFuture;
       if (mounted) {
         setState(() {
           _orders = reset ? res.items : [..._orders, ...res.items];
+          _offers = offers;
           _page = nextPage;
           _hasMore = res.hasMore;
         });
@@ -119,6 +133,7 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
       if (o.paymentDueDate == null) return false;
       return classifyPaymentDueDate(o.paymentDueDate!) == _selectedBucket;
     }).toList();
+    final activeOffers = _offers.where((o) => o.hasActiveOffers).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -141,6 +156,14 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
       ),
       body: Column(
         children: [
+          if (activeOffers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: ManufacturerOfferBannerCard(
+                offers: activeOffers,
+                compact: true,
+              ),
+            ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -215,7 +238,7 @@ class _DistributorPaymentsTabState extends State<DistributorPaymentsTab> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            '${order.orderNumber} • ${order.carpenterName ?? 'Carpenter'}',
+                                            '${order.orderNumber} • ${order.isDealerOrder ? (order.dealerName ?? 'Dealer') : (order.carpenterName ?? 'Carpenter')}',
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                             ),

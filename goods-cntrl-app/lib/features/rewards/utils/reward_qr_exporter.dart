@@ -41,11 +41,14 @@ abstract final class RewardQrExporter {
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text(
-                      '$businessName — ${lot.productName ?? 'Product'}',
-                      style: pw.TextStyle(
-                        fontSize: 10,
-                        fontWeight: pw.FontWeight.bold,
+                    pw.Expanded(
+                      child: pw.Text(
+                        '$businessName — ${lot.formattedProductDisplayName}',
+                        maxLines: 1,
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
                       ),
                     ),
                     pw.Text(
@@ -99,14 +102,24 @@ abstract final class RewardQrExporter {
                                 ),
                               ),
                               pw.Text(
-                                lot.productName ?? 'Product',
+                                lot.formattedProductDisplayName,
                                 maxLines: 1,
-                                style: const pw.TextStyle(fontSize: 7),
+                                textAlign: pw.TextAlign.center,
+                                style: const pw.TextStyle(fontSize: 6.5),
                               ),
                               pw.Text(
-                                '${lot.lotCode} • ${code.token.substring(0, 8)}',
+                                code.token,
+                                maxLines: 1,
+                                style: pw.TextStyle(
+                                  fontSize: 5.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                              pw.Text(
+                                lot.lotCode,
                                 style: const pw.TextStyle(
-                                  fontSize: 6,
+                                  fontSize: 5.5,
                                   color: PdfColors.grey700,
                                 ),
                               ),

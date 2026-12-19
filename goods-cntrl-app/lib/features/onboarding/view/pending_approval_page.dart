@@ -14,10 +14,12 @@ class PendingApprovalPage extends StatelessWidget {
     final theme = Theme.of(context);
     final isBlocked = state.status == AppAuthStatus.blocked;
     final isProfileBlocked = state.profile?.userStatus == UserStatus.blocked;
-    final hasBlockedConnection = state.distributorConnections
-        .any((c) => c.status == AccessStatus.blocked);
-    final hasInactiveConnection = state.distributorConnections
-        .any((c) => c.status == AccessStatus.inactive);
+    final hasBlockedConnection =
+        state.distributorConnections.any((c) => c.status == AccessStatus.blocked) ||
+        state.dealerConnections.any((c) => c.status == AccessStatus.blocked);
+    final hasInactiveConnection =
+        state.distributorConnections.any((c) => c.status == AccessStatus.inactive) ||
+        state.dealerConnections.any((c) => c.status == AccessStatus.inactive);
 
     final heading = !isBlocked
         ? 'Approval Pending'
@@ -82,7 +84,7 @@ class PendingApprovalPage extends StatelessWidget {
                     child: ListTile(
                       leading: const Icon(Icons.storefront_outlined),
                       title: Text(
-                        state.primaryBusiness!.businessName,
+                        state.primaryBusiness!.displayNameWithShortCode,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(

@@ -21,9 +21,12 @@ import '../../features/auth/bloc/auth_bloc.dart';
 import '../../features/auth/navigation/auth_navigator.dart';
 import '../../features/carpenter/launcher/carpenter_order_launcher.dart';
 import '../../features/carpenter/navigation/carpenter_navigator.dart';
+import '../../features/dealer/launcher/dealer_order_launcher.dart';
+import '../../features/dealer/navigation/dealer_navigator.dart';
 import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/navigation/distributor_navigator.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
+import '../../features/manufacturer/launcher/manufacturer_config_launcher.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
@@ -92,6 +95,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<QrScannerLauncher>(QrScannerLauncher.new);
   getIt.registerLazySingleton<OnboardingLauncher>(OnboardingLauncher.new);
   getIt.registerLazySingleton<ProductEditorLauncher>(ProductEditorLauncher.new);
+  getIt.registerLazySingleton<ManufacturerConfigLauncher>(
+    ManufacturerConfigLauncher.new,
+  );
   getIt.registerLazySingleton<UserEditorLauncher>(UserEditorLauncher.new);
   getIt.registerLazySingleton<NetworkMemberDetailLauncher>(
     NetworkMemberDetailLauncher.new,
@@ -99,6 +105,7 @@ void setupDependencies() {
   getIt.registerLazySingleton<DistributorOrderLauncher>(
     DistributorOrderLauncher.new,
   );
+  getIt.registerLazySingleton<DealerOrderLauncher>(DealerOrderLauncher.new);
   getIt.registerLazySingleton<CarpenterOrderLauncher>(CarpenterOrderLauncher.new);
   getIt.registerLazySingleton<OrderDetailLauncher>(OrderDetailLauncher.new);
   getIt.registerLazySingleton<KycLauncher>(KycLauncher.new);
@@ -125,6 +132,12 @@ void setupDependencies() {
   getIt.registerLazySingleton<DistributorNavigator>(
     () => DistributorNavigator(
       getIt<DistributorOrderLauncher>(),
+      getIt<OrderDetailLauncher>(),
+    ),
+  );
+  getIt.registerLazySingleton<DealerNavigator>(
+    () => DealerNavigator(
+      getIt<DealerOrderLauncher>(),
       getIt<OrderDetailLauncher>(),
     ),
   );

@@ -36,6 +36,7 @@ class _OrderDetailDeepLinkPageState extends State<OrderDetailDeepLinkPage> {
   String get _ordersHome => switch (widget.viewerRole) {
         UserType.manufacturer => '/manufacturer/orders',
         UserType.distributor => '/distributor/orders',
+        UserType.dealer => '/dealer/orders',
         UserType.carpenter => '/carpenter/orders',
         _ => '/manufacturer/orders',
       };
@@ -54,7 +55,8 @@ class _OrderDetailDeepLinkPageState extends State<OrderDetailDeepLinkPage> {
     try {
       final order = await _orderRepo.getOrderById(
         widget.orderId,
-        includeGuest: widget.viewerRole != UserType.distributor,
+        includeGuest: widget.viewerRole != UserType.distributor &&
+            widget.viewerRole != UserType.dealer,
       );
       if (!mounted) return;
       if (order == null) {

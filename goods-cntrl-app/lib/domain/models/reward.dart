@@ -1,5 +1,8 @@
 import 'package:equatable/equatable.dart';
 
+import 'product.dart';
+import 'user_profile.dart';
+
 enum RewardQrStatus {
   active('ACTIVE', 'Active'),
   revoked('REVOKED', 'Revoked');
@@ -110,6 +113,9 @@ class RewardQrLot extends Equatable {
     this.notes,
     this.productName,
     this.productSku,
+    this.productFinishingCode,
+    this.productDimension,
+    this.productThickness,
     this.claimedCount = 0,
     this.createdAt,
   });
@@ -125,11 +131,22 @@ class RewardQrLot extends Equatable {
   final String? notes;
   final String? productName;
   final String? productSku;
+  final String? productFinishingCode;
+  final String? productDimension;
+  final String? productThickness;
   final int claimedCount;
   final DateTime? createdAt;
 
   bool get isExpired =>
       expiresAt != null && expiresAt!.isBefore(DateTime.now());
+
+  String get formattedProductDisplayName => Product.formatDisplayTitle(
+        name: productName ?? 'Product',
+        productCode: productSku,
+        finishingCode: productFinishingCode,
+        dimension: productDimension,
+        thickness: productThickness,
+      );
 
   factory RewardQrLot.fromJson(Map<String, dynamic> json) {
     final productMap = json['products'] as Map<String, dynamic>?;
@@ -149,6 +166,12 @@ class RewardQrLot extends Equatable {
           json['product_name'] as String?,
       productSku: productMap?['sku'] as String? ??
           json['product_sku'] as String?,
+      productFinishingCode: productMap?['finishing_code'] as String? ??
+          json['product_finishing_code'] as String?,
+      productDimension: productMap?['dimension'] as String? ??
+          json['product_dimension'] as String?,
+      productThickness: productMap?['thickness'] as String? ??
+          json['product_thickness'] as String?,
       claimedCount: (json['claimed_count'] as num?)?.toInt() ?? 0,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String)
@@ -169,6 +192,9 @@ class RewardQrLot extends Equatable {
         notes,
         productName,
         productSku,
+        productFinishingCode,
+        productDimension,
+        productThickness,
         claimedCount,
         createdAt,
       ];
@@ -245,6 +271,10 @@ class RewardClaim extends Equatable {
     required this.status,
     this.lotCode,
     this.productName,
+    this.productSku,
+    this.productFinishingCode,
+    this.productDimension,
+    this.productThickness,
     this.manufacturerName,
     this.carpenterName,
     this.carpenterMobile,
@@ -264,6 +294,10 @@ class RewardClaim extends Equatable {
   final RewardClaimStatus status;
   final String? lotCode;
   final String? productName;
+  final String? productSku;
+  final String? productFinishingCode;
+  final String? productDimension;
+  final String? productThickness;
   final String? manufacturerName;
   final String? carpenterName;
   final String? carpenterMobile;
@@ -271,6 +305,14 @@ class RewardClaim extends Equatable {
   final String? rejectionReason;
   final DateTime? reviewedAt;
   final DateTime? createdAt;
+
+  String get formattedProductDisplayName => Product.formatDisplayTitle(
+        name: productName ?? 'Product',
+        productCode: productSku,
+        finishingCode: productFinishingCode,
+        dimension: productDimension,
+        thickness: productThickness,
+      );
 
   factory RewardClaim.fromJson(Map<String, dynamic> json) {
     final lotMap = json['reward_qr_lots'] as Map<String, dynamic>?;
@@ -294,6 +336,10 @@ class RewardClaim extends Equatable {
       status: RewardClaimStatus.fromDb(json['status'] as String? ?? 'APPROVED'),
       lotCode: lotMap?['lot_code'] as String?,
       productName: productMap?['name'] as String?,
+      productSku: productMap?['sku'] as String?,
+      productFinishingCode: productMap?['finishing_code'] as String?,
+      productDimension: productMap?['dimension'] as String?,
+      productThickness: productMap?['thickness'] as String?,
       manufacturerName: businessMap?['business_name'] as String?,
       carpenterName: fullName.isNotEmpty ? fullName : null,
       carpenterMobile: carpenterMap?['mobile'] as String?,
@@ -320,6 +366,10 @@ class RewardClaim extends Equatable {
         status,
         lotCode,
         productName,
+        productSku,
+        productFinishingCode,
+        productDimension,
+        productThickness,
         manufacturerName,
         carpenterName,
         carpenterMobile,
@@ -350,6 +400,8 @@ class CarpenterRewardBalance extends Equatable {
   final RewardProgramConfig? config;
 
   double? get availableRupees => config?.pointsToRupees(availablePoints);
+  double? get lifetimeEarnedRupees =>
+      config?.pointsToRupees(lifetimeEarnedPoints);
 
   bool get canRedeem =>
       config != null &&
@@ -431,7 +483,8 @@ class RewardRedemption extends Equatable {
       points: (json['points'] as num?)?.toInt() ?? 0,
       rupeesAmount: (json['rupees_amount'] as num?)?.toDouble() ?? 0,
       status: RewardRedemptionStatus.fromDb(
-          json['status'] as String? ?? 'PENDING'),
+        json['status'] as String? ?? 'PENDING',
+      ),
       notes: json['notes'] as String?,
       rejectionReason: json['rejection_reason'] as String?,
       manufacturerName: businessMap?['business_name'] as String?,
@@ -514,5 +567,192 @@ class RewardScanResult extends Equatable {
         manufacturerBusinessId,
         manufacturerName,
         availablePoints,
+      ];
+}
+
+class RewardQrInvestigationResult extends Equatable {
+  const RewardQrInvestigationResult({
+    required this.qrCodeId,
+    required this.token,
+    required this.qrStatus,
+    required this.lotId,
+    required this.lotCode,
+    required this.lotPoints,
+    required this.lotStatus,
+    required this.productId,
+    required this.productName,
+    this.productSku,
+    this.productFinishingCode,
+    this.productDimension,
+    this.productThickness,
+    this.lotExpiresAt,
+    this.claimedAt,
+    this.claimId,
+    this.claimStatus,
+    this.claimPoints,
+    this.claimCreatedAt,
+    this.carpenterProfile,
+    this.carpenterAvailablePoints = 0,
+    this.carpenterLifetimeEarnedPoints = 0,
+    this.carpenterLifetimeRedeemedPoints = 0,
+  });
+
+  final String qrCodeId;
+  final String token;
+  final RewardQrStatus qrStatus;
+  final DateTime? claimedAt;
+  final String lotId;
+  final String lotCode;
+  final int lotPoints;
+  final RewardQrStatus lotStatus;
+  final DateTime? lotExpiresAt;
+  final String productId;
+  final String productName;
+  final String? productSku;
+  final String? productFinishingCode;
+  final String? productDimension;
+  final String? productThickness;
+  final String? claimId;
+  final RewardClaimStatus? claimStatus;
+  final int? claimPoints;
+  final DateTime? claimCreatedAt;
+  final UserProfile? carpenterProfile;
+  final int carpenterAvailablePoints;
+  final int carpenterLifetimeEarnedPoints;
+  final int carpenterLifetimeRedeemedPoints;
+
+  bool get isClaimed => carpenterProfile != null || claimedAt != null;
+
+  String get formattedProductDisplayName => Product.formatDisplayTitle(
+        name: productName,
+        productCode: productSku,
+        finishingCode: productFinishingCode,
+        dimension: productDimension,
+        thickness: productThickness,
+      );
+
+  factory RewardQrInvestigationResult.fromJson(Map<String, dynamic> json) {
+    final carpMap = json['carpenter'] != null
+        ? Map<String, dynamic>.from(json['carpenter'] as Map)
+        : null;
+    final rawClaimStatus = json['claim_status'] as String?;
+
+    return RewardQrInvestigationResult(
+      qrCodeId: json['qr_code_id'] as String,
+      token: json['token'] as String? ?? '',
+      qrStatus: RewardQrStatus.fromDb(json['qr_status'] as String? ?? 'ACTIVE'),
+      claimedAt: json['claimed_at'] != null
+          ? DateTime.tryParse(json['claimed_at'] as String)
+          : null,
+      lotId: json['lot_id'] as String,
+      lotCode: json['lot_code'] as String? ?? '',
+      lotPoints: (json['lot_points'] as num?)?.toInt() ?? 0,
+      lotStatus:
+          RewardQrStatus.fromDb(json['lot_status'] as String? ?? 'ACTIVE'),
+      lotExpiresAt: json['lot_expires_at'] != null
+          ? DateTime.tryParse(json['lot_expires_at'] as String)
+          : null,
+      productId: json['product_id'] as String,
+      productName: json['product_name'] as String? ?? 'Product',
+      productSku: json['product_sku'] as String?,
+      productFinishingCode: json['product_finishing_code'] as String?,
+      productDimension: json['product_dimension'] as String?,
+      productThickness: json['product_thickness'] as String?,
+      claimId: json['claim_id'] as String?,
+      claimStatus: rawClaimStatus != null
+          ? RewardClaimStatus.fromDb(rawClaimStatus)
+          : null,
+      claimPoints: (json['claim_points'] as num?)?.toInt(),
+      claimCreatedAt: json['claim_created_at'] != null
+          ? DateTime.tryParse(json['claim_created_at'] as String)
+          : null,
+      carpenterProfile:
+          carpMap != null ? UserProfile.fromJson(carpMap) : null,
+      carpenterAvailablePoints:
+          (carpMap?['available_points'] as num?)?.toInt() ?? 0,
+      carpenterLifetimeEarnedPoints:
+          (carpMap?['lifetime_earned_points'] as num?)?.toInt() ?? 0,
+      carpenterLifetimeRedeemedPoints:
+          (carpMap?['lifetime_redeemed_points'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        qrCodeId,
+        token,
+        qrStatus,
+        claimedAt,
+        lotId,
+        lotCode,
+        lotPoints,
+        lotStatus,
+        lotExpiresAt,
+        productId,
+        productName,
+        productSku,
+        productFinishingCode,
+        productDimension,
+        productThickness,
+        claimId,
+        claimStatus,
+        claimPoints,
+        claimCreatedAt,
+        carpenterProfile,
+        carpenterAvailablePoints,
+        carpenterLifetimeEarnedPoints,
+        carpenterLifetimeRedeemedPoints,
+      ];
+}
+
+class CarpenterManufacturerRewardSummary extends Equatable {
+  const CarpenterManufacturerRewardSummary({
+    required this.availablePoints,
+    required this.lifetimeEarnedPoints,
+    required this.lifetimeRedeemedPoints,
+    required this.paidRedemptionsRupees,
+    required this.pendingRedemptionsRupees,
+    required this.claimsCount,
+    required this.redemptionsCount,
+  });
+
+  final int availablePoints;
+  final int lifetimeEarnedPoints;
+  final int lifetimeRedeemedPoints;
+  final double paidRedemptionsRupees;
+  final double pendingRedemptionsRupees;
+  final int claimsCount;
+  final int redemptionsCount;
+
+  bool get hasAnyActivity =>
+      lifetimeEarnedPoints > 0 || claimsCount > 0 || redemptionsCount > 0;
+
+  factory CarpenterManufacturerRewardSummary.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return CarpenterManufacturerRewardSummary(
+      availablePoints: (json['available_points'] as num?)?.toInt() ?? 0,
+      lifetimeEarnedPoints:
+          (json['lifetime_earned_points'] as num?)?.toInt() ?? 0,
+      lifetimeRedeemedPoints:
+          (json['lifetime_redeemed_points'] as num?)?.toInt() ?? 0,
+      paidRedemptionsRupees:
+          (json['paid_redemptions_rupees'] as num?)?.toDouble() ?? 0,
+      pendingRedemptionsRupees:
+          (json['pending_redemptions_rupees'] as num?)?.toDouble() ?? 0,
+      claimsCount: (json['claims_count'] as num?)?.toInt() ?? 0,
+      redemptionsCount: (json['redemptions_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        availablePoints,
+        lifetimeEarnedPoints,
+        lifetimeRedeemedPoints,
+        paidRedemptionsRupees,
+        pendingRedemptionsRupees,
+        claimsCount,
+        redemptionsCount,
       ];
 }

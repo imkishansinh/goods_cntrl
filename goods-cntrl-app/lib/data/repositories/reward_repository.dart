@@ -142,6 +142,29 @@ class RewardRepository {
     );
   }
 
+  Future<List<RewardQrInvestigationResult>> investigateRewardQr({
+    required String businessId,
+    required String query,
+  }) async {
+    final rows = await _service.investigateRewardQr(
+      businessId: businessId,
+      query: query,
+    );
+    return rows.map(RewardQrInvestigationResult.fromJson).toList();
+  }
+
+  Future<CarpenterManufacturerRewardSummary>
+      getManufacturerCarpenterRewardSummary({
+    required String businessId,
+    required String carpenterUserId,
+  }) async {
+    final json = await _service.getManufacturerCarpenterRewardSummary(
+      businessId: businessId,
+      carpenterUserId: carpenterUserId,
+    );
+    return CarpenterManufacturerRewardSummary.fromJson(json);
+  }
+
   Future<RewardClaim> reviewClaim({
     required String claimId,
     required bool approve,

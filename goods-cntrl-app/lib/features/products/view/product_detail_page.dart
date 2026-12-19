@@ -26,15 +26,42 @@ class ProductDetailPage extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final hasSku = product.sku != null && product.sku!.trim().isNotEmpty;
+    final hasFinishing = product.finishingCode != null &&
+        product.finishingCode!.trim().isNotEmpty;
     final hasDimension =
         product.dimension != null && product.dimension!.trim().isNotEmpty;
     final hasThickness =
         product.thickness != null && product.thickness!.trim().isNotEmpty;
-    final hasUnit = product.unit != null && product.unit!.trim().isNotEmpty;
-    final hasSku = product.sku != null && product.sku!.trim().isNotEmpty;
     final hasDescription =
         product.description != null && product.description!.trim().isNotEmpty;
-    final hasSpecs = hasDimension || hasThickness || hasUnit || hasSku;
+
+    final specRows = <({IconData icon, String label, String value})>[
+      if (hasSku)
+        (
+          icon: Icons.tag_outlined,
+          label: 'Product Code',
+          value: product.sku!.trim(),
+        ),
+      if (hasFinishing)
+        (
+          icon: Icons.texture_outlined,
+          label: 'Finishing Code',
+          value: product.finishingCode!.trim(),
+        ),
+      if (hasDimension)
+        (
+          icon: Icons.straighten_outlined,
+          label: 'Dimension',
+          value: product.dimension!.trim(),
+        ),
+      if (hasThickness)
+        (
+          icon: Icons.layers_outlined,
+          label: 'Thickness',
+          value: product.thickness!.trim(),
+        ),
+    ];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Product Details')),
@@ -53,7 +80,6 @@ class ProductDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Header Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -61,7 +87,7 @@ class ProductDetailPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    product.name,
+                    product.formattedDisplayName,
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -93,8 +119,7 @@ class ProductDetailPage extends StatelessWidget {
               ),
             ),
           ),
-
-          if (hasSpecs) ...[
+          if (specRows.isNotEmpty) ...[
             const SizedBox(height: 12),
             Card(
               child: Padding(
@@ -109,36 +134,12 @@ class ProductDetailPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (hasDimension)
+                    for (var i = 0; i < specRows.length; i++) ...[
+                      if (i > 0) const Divider(height: 20),
                       _SpecRow(
-                        icon: Icons.straighten_outlined,
-                        label: 'Dimension',
-                        value: product.dimension!.trim(),
-                      ),
-                    if (hasThickness) ...[
-                      if (hasDimension) const Divider(height: 20),
-                      _SpecRow(
-                        icon: Icons.layers_outlined,
-                        label: 'Thickness',
-                        value: product.thickness!.trim(),
-                      ),
-                    ],
-                    if (hasUnit) ...[
-                      if (hasDimension || hasThickness)
-                        const Divider(height: 20),
-                      _SpecRow(
-                        icon: Icons.inventory_2_outlined,
-                        label: 'Unit',
-                        value: product.unit!.trim(),
-                      ),
-                    ],
-                    if (hasSku) ...[
-                      if (hasDimension || hasThickness || hasUnit)
-                        const Divider(height: 20),
-                      _SpecRow(
-                        icon: Icons.tag_outlined,
-                        label: 'SKU / Code',
-                        value: product.sku!.trim(),
+                        icon: specRows[i].icon,
+                        label: specRows[i].label,
+                        value: specRows[i].value,
                       ),
                     ],
                   ],
@@ -146,7 +147,6 @@ class ProductDetailPage extends StatelessWidget {
               ),
             ),
           ],
-
           if (hasDescription) ...[
             const SizedBox(height: 12),
             Card(
@@ -171,7 +171,6 @@ class ProductDetailPage extends StatelessWidget {
               ),
             ),
           ],
-
           if (product.hasPdfUrl) ...[
             const SizedBox(height: 12),
             Card(
@@ -184,7 +183,7 @@ class ProductDetailPage extends StatelessWidget {
                   'Product Catalog PDF',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text('Tap to open reference document'),
+                subtitle: const Text('Tap to open public Google Drive PDF'),
                 trailing: const Icon(Icons.open_in_new, size: 18),
                 onTap: () => launchExternalUrl(context, product.pdfUrl!),
               ),

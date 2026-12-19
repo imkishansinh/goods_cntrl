@@ -46,6 +46,20 @@ class AuthRepository {
   }) =>
       _service.uploadProfilePhoto(bytes: bytes, fileExtension: fileExtension);
 
+  Future<String> uploadVisitingCardPhoto({
+    required Uint8List bytes,
+    required String fileExtension,
+    required bool isFront,
+  }) =>
+      _service.uploadVisitingCardPhoto(
+        bytes: bytes,
+        fileExtension: fileExtension,
+        isFront: isFront,
+      );
+
+  Future<String?> createVisitingCardSignedUrl(String storagePath) =>
+      _service.createVisitingCardSignedUrl(storagePath);
+
   Future<void> updateMyProfilePhoto(String? photoUrl) =>
       _service.updateMyProfilePhoto(photoUrl);
 
@@ -56,9 +70,17 @@ class AuthRepository {
     required String mobile,
     required String address,
     required String pincode,
+    required DateTime birthDate,
     required String businessName,
     required String businessAddress,
     required String businessPincode,
+    required String businessShortCode,
+    required String gstNumber,
+    required double latitude,
+    required double longitude,
+    required String visitingCardFrontPath,
+    required String visitingCardBackPath,
+    DateTime? anniversaryDate,
     String? nickName,
     String? photoUrl,
   }) =>
@@ -69,9 +91,17 @@ class AuthRepository {
         mobile: mobile,
         address: address,
         pincode: pincode,
+        birthDate: birthDate,
         businessName: businessName,
         businessAddress: businessAddress,
         businessPincode: businessPincode,
+        businessShortCode: businessShortCode,
+        gstNumber: gstNumber,
+        latitude: latitude,
+        longitude: longitude,
+        visitingCardFrontPath: visitingCardFrontPath,
+        visitingCardBackPath: visitingCardBackPath,
+        anniversaryDate: anniversaryDate,
         nickName: nickName,
         photoUrl: photoUrl,
       );
@@ -84,9 +114,17 @@ class AuthRepository {
     required String mobile,
     required String address,
     required String pincode,
+    required DateTime birthDate,
     required String businessName,
     required String businessAddress,
     required String businessPincode,
+    required String businessShortCode,
+    required String gstNumber,
+    required double latitude,
+    required double longitude,
+    required String visitingCardFrontPath,
+    required String visitingCardBackPath,
+    DateTime? anniversaryDate,
     String? nickName,
     String? photoUrl,
   }) =>
@@ -98,9 +136,62 @@ class AuthRepository {
         mobile: mobile,
         address: address,
         pincode: pincode,
+        birthDate: birthDate,
         businessName: businessName,
         businessAddress: businessAddress,
         businessPincode: businessPincode,
+        businessShortCode: businessShortCode,
+        gstNumber: gstNumber,
+        latitude: latitude,
+        longitude: longitude,
+        visitingCardFrontPath: visitingCardFrontPath,
+        visitingCardBackPath: visitingCardBackPath,
+        anniversaryDate: anniversaryDate,
+        nickName: nickName,
+        photoUrl: photoUrl,
+      );
+
+  Future<String> completeDealerOnboarding({
+    required String inviteCode,
+    required String firstName,
+    required String lastName,
+    required GenderType gender,
+    required String mobile,
+    required String address,
+    required String pincode,
+    required DateTime birthDate,
+    required String businessName,
+    required String businessAddress,
+    required String businessPincode,
+    required String businessShortCode,
+    required String gstNumber,
+    required double latitude,
+    required double longitude,
+    required String visitingCardFrontPath,
+    required String visitingCardBackPath,
+    DateTime? anniversaryDate,
+    String? nickName,
+    String? photoUrl,
+  }) =>
+      _service.completeDealerOnboarding(
+        inviteCode: inviteCode,
+        firstName: firstName,
+        lastName: lastName,
+        gender: gender,
+        mobile: mobile,
+        address: address,
+        pincode: pincode,
+        birthDate: birthDate,
+        businessName: businessName,
+        businessAddress: businessAddress,
+        businessPincode: businessPincode,
+        businessShortCode: businessShortCode,
+        gstNumber: gstNumber,
+        latitude: latitude,
+        longitude: longitude,
+        visitingCardFrontPath: visitingCardFrontPath,
+        visitingCardBackPath: visitingCardBackPath,
+        anniversaryDate: anniversaryDate,
         nickName: nickName,
         photoUrl: photoUrl,
       );
@@ -113,6 +204,8 @@ class AuthRepository {
     required String mobile,
     required String address,
     required String pincode,
+    required DateTime birthDate,
+    DateTime? anniversaryDate,
     String? nickName,
     String? photoUrl,
   }) =>
@@ -124,6 +217,8 @@ class AuthRepository {
         mobile: mobile,
         address: address,
         pincode: pincode,
+        birthDate: birthDate,
+        anniversaryDate: anniversaryDate,
         nickName: nickName,
         photoUrl: photoUrl,
       );

@@ -104,7 +104,7 @@ class SupabaseRewardService {
       final to = from + pageSize;
       final res = await _client
           .from('reward_qr_lots')
-          .select('*, products(name, sku)')
+          .select('*, products(name, sku, finishing_code, dimension, thickness)')
           .eq('manufacturer_business_id', businessId)
           .order('created_at', ascending: false)
           .range(from, to);
@@ -170,7 +170,7 @@ class SupabaseRewardService {
       var query = _client
           .from('reward_claims')
           .select(
-            '*, reward_qr_lots(lot_code), products(name), reward_qr_codes(token), '
+            '*, reward_qr_lots(lot_code), products(name, sku, finishing_code, dimension, thickness), reward_qr_codes(token), '
             'profiles!reward_claims_carpenter_user_id_fkey(first_name, last_name, mobile)',
           )
           .eq('manufacturer_business_id', businessId);
@@ -217,6 +217,45 @@ class SupabaseRewardService {
           .order('created_at', ascending: false)
           .range(from, to);
       return List<Map<String, dynamic>>.from(res);
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> investigateRewardQr({
+    required String businessId,
+    required String query,
+  }) async {
+    try {
+      final res = await _client.rpc(
+        'investigate_reward_qr',
+        params: {
+          'p_business_id': businessId,
+          'p_query': query,
+        },
+      );
+      if (res == null) return const [];
+      return List<Map<String, dynamic>>.from(
+        (res as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } on PostgrestException catch (e) {
+      throw AppFailure(e.message, code: e.code);
+    }
+  }
+
+  Future<Map<String, dynamic>> getManufacturerCarpenterRewardSummary({
+    required String businessId,
+    required String carpenterUserId,
+  }) async {
+    try {
+      final res = await _client.rpc(
+        'get_manufacturer_carpenter_reward_summary',
+        params: {
+          'p_business_id': businessId,
+          'p_carpenter_user_id': carpenterUserId,
+        },
+      );
+      return Map<String, dynamic>.from(res as Map);
     } on PostgrestException catch (e) {
       throw AppFailure(e.message, code: e.code);
     }
@@ -311,7 +350,7 @@ class SupabaseRewardService {
       final res = await _client
           .from('reward_claims')
           .select(
-            '*, reward_qr_lots(lot_code), products(name), businesses(business_name)',
+            '*, reward_qr_lots(lot_code), products(name, sku, finishing_code, dimension, thickness), businesses(business_name)',
           )
           .order('created_at', ascending: false)
           .range(from, to);

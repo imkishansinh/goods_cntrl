@@ -2,6 +2,7 @@ enum UserType {
   admin('ADMIN', 'Admin'),
   manufacturer('MANUFACTURER', 'Manufacturer'),
   distributor('DISTRIBUTOR', 'Distributor'),
+  dealer('DEALER', 'Dealer'),
   carpenter('CARPENTER', 'Carpenter');
 
   const UserType(this.dbValue, this.label);
@@ -46,7 +47,8 @@ enum GenderType {
 
 enum BusinessType {
   manufacturer('MANUFACTURER', 'Manufacturer'),
-  distributor('DISTRIBUTOR', 'Distributor');
+  distributor('DISTRIBUTOR', 'Distributor'),
+  dealer('DEALER', 'Dealer');
 
   const BusinessType(this.dbValue, this.label);
   final String dbValue;
@@ -78,7 +80,9 @@ enum BusinessRole {
   mo('MO', 'Manufacturer Owner'),
   ma('MA', 'Manufacturer Accountant'),
   doRole('DO', 'Distributor Owner'),
-  da('DA', 'Distributor Accountant');
+  da('DA', 'Distributor Accountant'),
+  dlo('DLO', 'Dealer Owner'),
+  dla('DLA', 'Dealer Accountant');
 
   const BusinessRole(this.dbValue, this.label);
   final String dbValue;
@@ -125,6 +129,7 @@ enum OrderStatus {
 
 enum OrderType {
   carpenter('CARPENTER', 'Carpenter Order'),
+  dealer('DEALER', 'Dealer Order'),
   distributor('DISTRIBUTOR', 'Distributor Order');
 
   const OrderType(this.dbValue, this.label);

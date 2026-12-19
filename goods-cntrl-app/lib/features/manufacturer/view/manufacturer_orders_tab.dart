@@ -187,7 +187,15 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                   ButtonSegment(
                     value: OrderType.distributor,
                     label: Text(
-                      'Distributor Orders',
+                      'Distributor',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: OrderType.dealer,
+                    label: Text(
+                      'Dealer',
                       maxLines: 1,
                       softWrap: false,
                     ),
@@ -195,7 +203,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                   ButtonSegment(
                     value: OrderType.carpenter,
                     label: Text(
-                      'Carpenter Orders',
+                      'Carpenter',
                       maxLines: 1,
                       softWrap: false,
                     ),
@@ -293,13 +301,22 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                                   const SizedBox(height: 6),
                                   Text(
                                     'Distributor: ${order.distributorName ?? '-'}',
-                                    style: Theme.of(context).textTheme.bodyMedium,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
                                   ),
+                                  if (order.isDealerOrder ||
+                                      order.dealerName != null)
+                                    Text(
+                                      'Dealer: ${order.dealerName ?? '-'}',
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
+                                    ),
                                   if (order.isCarpenterOrder)
                                     Text(
                                       'Carpenter: ${order.carpenterName ?? '-'}'
-                                      '${order.placedOnBehalf ? ' (placed by Distributor)' : ''}',
-                                      style: Theme.of(context).textTheme.bodySmall,
+                                      '${order.placedOnBehalf ? (order.isViaDealer ? ' (placed by Dealer)' : ' (placed by Distributor)') : ''}',
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
                                     ),
                                   const Divider(height: 18),
                                   ...order.items.map(
@@ -309,7 +326,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              item.productName ?? 'Product',
+                                              item.formattedProductDisplayName,
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w500,
                                               ),

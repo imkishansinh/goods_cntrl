@@ -5,10 +5,13 @@ import 'package:intl/intl.dart';
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/widgets/manufacturer_offer_banner_card.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
 import '../../../domain/enums/app_enums.dart';
+import '../../../domain/models/business.dart';
 import '../../../domain/models/order.dart';
 import '../../kyc/view/widgets/kyc_nudge_banner.dart';
 import '../launcher/order_detail_launcher.dart';
@@ -26,21 +29,42 @@ class OrderDetailPage extends StatefulWidget {
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
   final _orderRepo = getIt<OrderRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
 
   late OrderModel _order;
   List<OrderStatusHistoryEntry> _timeline = const [];
+  List<ManufacturerOrderOffer> _offers = const [];
   bool _loadingTimeline = true;
   String? _timelineError;
   bool _updating = false;
   bool _didUpdate = false;
 
-  bool get _includeGuest => widget.args.viewerRole != UserType.distributor;
+  bool get _includeGuest =>
+      widget.args.viewerRole != UserType.distributor &&
+      widget.args.viewerRole != UserType.dealer;
+
+  bool get _shouldLoadOffers =>
+      (_order.isDistributorOrder || _order.isDealerOrder) &&
+      widget.args.viewerRole != UserType.carpenter;
 
   @override
   void initState() {
     super.initState();
     _order = widget.args.order;
     _loadTimeline();
+    _loadOffers();
+  }
+
+  Future<void> _loadOffers() async {
+    if (!_shouldLoadOffers) return;
+    try {
+      final list = await _businessRepo.getVisibleManufacturerOrderOffers(
+        manufacturerIds: [_order.manufacturerBusinessId],
+      );
+      if (mounted) {
+        setState(() => _offers = list);
+      }
+    } catch (_) {}
   }
 
   Future<void> _refreshAll() async {
@@ -81,7 +105,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Future<void> _updateStatus(OrderStatus newStatus) async {
     if (!_order.canRoleAct(widget.args.viewerRole)) return;
-    if (widget.args.viewerRole == UserType.distributor) {
+    if (widget.args.viewerRole == UserType.distributor ||
+        widget.args.viewerRole == UserType.dealer) {
       final allowed = await ensureKycVerifiedOrPrompt(
         context,
         actionDescription: 'update order statuses',
@@ -157,7 +182,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Future<void> _markPaid() async {
     if (!_order.canRoleAct(widget.args.viewerRole)) return;
-    if (widget.args.viewerRole == UserType.distributor) {
+    if (widget.args.viewerRole == UserType.distributor ||
+        widget.args.viewerRole == UserType.dealer) {
       final allowed = await ensureKycVerifiedOrPrompt(
         context,
         actionDescription: 'mark payments as paid',
@@ -193,8 +219,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final role = widget.args.viewerRole;
     final canActOnOrder = _order.canRoleAct(role);
     final canCallCarpenter = _order.isCarpenterOrder &&
-        (role == UserType.manufacturer || role == UserType.distributor);
+        (role == UserType.manufacturer ||
+            role == UserType.distributor ||
+            role == UserType.dealer);
     final showGuest = _includeGuest && _order.guest != null;
+    final activeOffers = _offers.where((o) => o.hasActiveOffers).toList();
 
     return PopScope<OrderDetailResult>(
       canPop: false,
@@ -206,6 +235,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           final fallbackHome = switch (role) {
             UserType.manufacturer => '/manufacturer/orders',
             UserType.distributor => '/distributor/orders',
+            UserType.dealer => '/dealer/orders',
             UserType.carpenter => '/carpenter/orders',
             _ => '/manufacturer/orders',
           };
@@ -259,7 +289,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                             label: _order.orderType.label,
                             color: _order.isDistributorOrder
                                 ? Colors.teal
-                                : Colors.deepPurple,
+                                : _order.isDealerOrder
+                                    ? Colors.deepOrange.shade700
+                                    : Colors.deepPurple,
                           ),
                           Text(
                             'Created ${dateFmt.format(_order.createdAt.toLocal())}',
@@ -278,8 +310,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         const SizedBox(height: 8),
                         Chip(
                           visualDensity: VisualDensity.compact,
-                          avatar: const Icon(Icons.person_pin_outlined, size: 16),
-                          label: const Text('Placed by Distributor on behalf'),
+                          avatar:
+                              const Icon(Icons.person_pin_outlined, size: 16),
+                          label: Text(
+                            _order.isViaDealer
+                                ? 'Placed by Dealer on behalf'
+                                : 'Placed by Distributor on behalf',
+                          ),
                         ),
                       ],
                     ],
@@ -312,6 +349,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         label: 'Distributor',
                         value: _order.distributorName ?? '-',
                       ),
+                      if (_order.isDealerOrder ||
+                          _order.isViaDealer ||
+                          _order.dealerName != null) ...[
+                        const SizedBox(height: 8),
+                        _DetailRow(
+                          label: 'Dealer',
+                          value: _order.dealerName ?? '-',
+                        ),
+                      ],
                       if (_order.isCarpenterOrder) ...[
                         const SizedBox(height: 8),
                         Row(
@@ -371,17 +417,24 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    _order.items[i].productName ?? 'Product',
+                                    _order.items[i].formattedProductDisplayName,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  if ((_order.items[i].productDimension != null &&
+                                  if ((_order.items[i].productDimension !=
+                                              null &&
                                           _order.items[i].productDimension!
                                               .trim()
                                               .isNotEmpty) ||
-                                      (_order.items[i].productThickness != null &&
+                                      (_order.items[i].productThickness !=
+                                              null &&
                                           _order.items[i].productThickness!
+                                              .trim()
+                                              .isNotEmpty) ||
+                                      (_order.items[i].productFinishingCode !=
+                                              null &&
+                                          _order.items[i].productFinishingCode!
                                               .trim()
                                               .isNotEmpty) ||
                                       (_order.items[i].productSku != null &&
@@ -393,6 +446,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                       spacing: 6,
                                       runSpacing: 4,
                                       children: [
+                                        if (_order.items[i].productSku !=
+                                                null &&
+                                            _order.items[i].productSku!
+                                                .trim()
+                                                .isNotEmpty)
+                                          _SpecPill(
+                                            icon: Icons.tag_outlined,
+                                            label: _order.items[i].productSku!
+                                                .trim(),
+                                          ),
+                                        if (_order.items[i]
+                                                    .productFinishingCode !=
+                                                null &&
+                                            _order.items[i]
+                                                .productFinishingCode!
+                                                .trim()
+                                                .isNotEmpty)
+                                          _SpecPill(
+                                            icon: Icons.texture_outlined,
+                                            label: _order.items[i]
+                                                .productFinishingCode!
+                                                .trim(),
+                                          ),
                                         if (_order.items[i].productDimension !=
                                                 null &&
                                             _order.items[i].productDimension!
@@ -413,16 +489,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                             icon: Icons.layers_outlined,
                                             label: _order
                                                 .items[i].productThickness!
-                                                .trim(),
-                                          ),
-                                        if (_order.items[i].productSku !=
-                                                null &&
-                                            _order.items[i].productSku!
-                                                .trim()
-                                                .isNotEmpty)
-                                          _SpecPill(
-                                            icon: Icons.tag_outlined,
-                                            label: _order.items[i].productSku!
                                                 .trim(),
                                           ),
                                       ],
@@ -479,6 +545,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     ),
                   ),
                 ),
+              ],
+
+              if (activeOffers.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ManufacturerOfferBannerCard(offers: activeOffers),
               ],
 
               if (_order.paymentStatus != PaymentStatus.notApplicable) ...[

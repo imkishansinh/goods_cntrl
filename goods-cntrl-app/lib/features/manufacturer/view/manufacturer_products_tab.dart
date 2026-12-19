@@ -138,39 +138,41 @@ class _ManufacturerProductsTabState extends State<ManufacturerProductsTab> {
                       label: const Text('Add Product'),
                     ),
                   ),
-                  itemBuilder: (context, product, _) => Card(
-                    child: ListTile(
-                      title: Text(
-                        product.name,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                  itemBuilder: (context, product, _) {
+                    final hasDesc = product.description != null &&
+                        product.description!.trim().isNotEmpty;
+                    return Card(
+                      child: ListTile(
+                        title: Text(
+                          product.formattedDisplayName,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: hasDesc
+                            ? Text(
+                                product.description!.trim(),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            : null,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (product.hasPdfUrl)
+                              IconButton(
+                                tooltip: 'Open PDF Reference',
+                                icon: const Icon(Icons.picture_as_pdf_outlined),
+                                onPressed: () =>
+                                    launchExternalUrl(context, product.pdfUrl!),
+                              ),
+                            if (!product.isActive)
+                              const Chip(label: Text('Archived')),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                        onTap: () => _openEditor(product),
                       ),
-                      subtitle: Text(
-                        [
-                          if (product.sku != null) 'SKU: ${product.sku}',
-                          if (product.unit != null) 'Unit: ${product.unit}',
-                          if (product.description != null) product.description!,
-                        ].join(' • '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (product.hasPdfUrl)
-                            IconButton(
-                              tooltip: 'Open PDF Reference',
-                              icon: const Icon(Icons.picture_as_pdf_outlined),
-                              onPressed: () =>
-                                  launchExternalUrl(context, product.pdfUrl!),
-                            ),
-                          if (!product.isActive)
-                            const Chip(label: Text('Archived')),
-                          const Icon(Icons.chevron_right),
-                        ],
-                      ),
-                      onTap: () => _openEditor(product),
-                    ),
-                  ),
+                    );
+                  },
                 ),
     );
   }

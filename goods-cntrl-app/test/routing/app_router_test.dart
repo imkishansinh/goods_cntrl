@@ -62,6 +62,7 @@ class _FakeKycRepository implements KycRepository {
 class _FakeOrderRepository implements OrderRepository {
   OrderModel? orderToReturn;
   String? lastRequestedOrderId;
+  bool? lastIncludeGuest;
 
   @override
   Future<OrderModel?> getOrderById(
@@ -69,6 +70,7 @@ class _FakeOrderRepository implements OrderRepository {
     bool includeGuest = true,
   }) async {
     lastRequestedOrderId = orderId;
+    lastIncludeGuest = includeGuest;
     return orderToReturn;
   }
 
@@ -432,6 +434,69 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Go to Sign In'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'authenticated Dealer opening /invite/:code lands on 1-tap InviteConnectPage for Distributor',
+    (tester) async {
+      fakeBusinessRepo.validationResult = const InviteValidationResult(
+        businessId: 'dist-1',
+        businessName: 'Shreeji Distributors',
+        businessType: BusinessType.distributor,
+      );
+
+      final authBloc = _TestAuthBloc(
+        authRepository: fakeAuthRepo,
+        businessRepository: fakeBusinessRepo,
+        kycRepository: fakeKycRepo,
+        initialState: AppAuthState(
+          status: AppAuthStatus.authenticated,
+          profile: _profile(UserType.dealer),
+        ),
+      );
+      addTearDown(authBloc.close);
+
+      final router = await pumpRouter(
+        tester,
+        authBloc: authBloc,
+        initialLocation: '/invite/GC-DIST99',
+      );
+
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/invite/connect/GC-DIST99',
+      );
+      expect(find.text('Connect to Shreeji Distributors?'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'authenticated Dealer opening /orders/:orderId deep link omits guest fields for strict privacy',
+    (tester) async {
+      final authBloc = _TestAuthBloc(
+        authRepository: fakeAuthRepo,
+        businessRepository: fakeBusinessRepo,
+        kycRepository: fakeKycRepo,
+        initialState: AppAuthState(
+          status: AppAuthStatus.authenticated,
+          profile: _profile(UserType.dealer),
+        ),
+      );
+      addTearDown(authBloc.close);
+
+      final router = await pumpRouter(
+        tester,
+        authBloc: authBloc,
+        initialLocation: '/orders/dealer-order-77',
+      );
+
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/orders/dealer-order-77',
+      );
+      expect(fakeOrderRepo.lastRequestedOrderId, 'dealer-order-77');
+      expect(fakeOrderRepo.lastIncludeGuest, isFalse);
     },
   );
 }

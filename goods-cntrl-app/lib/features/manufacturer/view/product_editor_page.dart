@@ -8,6 +8,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/utils/text_input_rules.dart';
 import '../../../data/repositories/product_repository.dart';
+import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../launcher/product_editor_launcher.dart';
 
@@ -21,24 +22,16 @@ class ProductEditorPage extends StatefulWidget {
 }
 
 class _ProductEditorPageState extends State<ProductEditorPage> {
-  static const _dimensionPresets = ['8×4 ft', '7×4 ft', '8×3 ft', '6×4 ft'];
-  static const _thicknessPresets = [
-    '0.8 mm',
-    '1.0 mm',
-    '1.25 mm',
-    '1.5 mm',
-    '18 mm',
-  ];
-
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _skuCtrl = TextEditingController();
-  final _unitCtrl = TextEditingController();
-  final _dimensionCtrl = TextEditingController();
-  final _thicknessCtrl = TextEditingController();
+  final _finishingCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _pdfUrlCtrl = TextEditingController();
   final _rewardPointsCtrl = TextEditingController();
+
+  String _selectedDimension = Product.fixedDimension;
+  String? _selectedThickness;
   bool _isActive = true;
   bool _saving = false;
 
@@ -53,78 +46,82 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
     if (existing != null) {
       _nameCtrl.text = existing.name;
       _skuCtrl.text = existing.sku ?? '';
-      _unitCtrl.text = existing.unit ?? '';
-      _dimensionCtrl.text = existing.dimension ?? '';
-      _thicknessCtrl.text = existing.thickness ?? '';
+      _finishingCtrl.text = existing.finishingCode ?? '';
+      _selectedDimension = Product.fixedDimension;
+      final existingThick = existing.thickness?.trim();
+      if (existingThick != null &&
+          Product.allowedThicknesses.contains(existingThick)) {
+        _selectedThickness = existingThick;
+      } else {
+        _selectedThickness = Product.allowedThicknesses.first;
+      }
       _descCtrl.text = existing.description ?? '';
       _pdfUrlCtrl.text = existing.pdfUrl ?? '';
       _rewardPointsCtrl.text = existing.rewardPoints.toString();
       _isActive = existing.isActive;
     } else {
+      _selectedDimension = Product.fixedDimension;
+      _selectedThickness = Product.allowedThicknesses.first;
       _rewardPointsCtrl.text = '0';
     }
-    _dimensionCtrl.addListener(_onSpecChanged);
-    _thicknessCtrl.addListener(_onSpecChanged);
+    _nameCtrl.addListener(_onPreviewChanged);
+    _skuCtrl.addListener(_onPreviewChanged);
+    _finishingCtrl.addListener(_onPreviewChanged);
   }
 
-  void _onSpecChanged() {
+  void _onPreviewChanged() {
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _dimensionCtrl.removeListener(_onSpecChanged);
-    _thicknessCtrl.removeListener(_onSpecChanged);
+    _nameCtrl.removeListener(_onPreviewChanged);
+    _skuCtrl.removeListener(_onPreviewChanged);
+    _finishingCtrl.removeListener(_onPreviewChanged);
     _nameCtrl.dispose();
     _skuCtrl.dispose();
-    _unitCtrl.dispose();
-    _dimensionCtrl.dispose();
-    _thicknessCtrl.dispose();
+    _finishingCtrl.dispose();
     _descCtrl.dispose();
     _pdfUrlCtrl.dispose();
     _rewardPointsCtrl.dispose();
     super.dispose();
   }
 
-  void _togglePreset(TextEditingController ctrl, String preset) {
-    final current = ctrl.text.trim();
-    if (current.toLowerCase() == preset.toLowerCase()) {
-      ctrl.clear();
-    } else {
-      ctrl.text = preset;
-      ctrl.selection = TextSelection.fromPosition(
-        TextPosition(offset: preset.length),
-      );
-    }
-  }
-
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedThickness == null ||
+        !Product.allowedThicknesses.contains(_selectedThickness)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select product thickness.')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       final rewardPts = int.tryParse(_rewardPointsCtrl.text.trim()) ?? 0;
       final product = _isEditing
           ? await _productRepo.updateProduct(
               productId: widget.args.existingProduct!.id,
-              name: _nameCtrl.text,
-              sku: _skuCtrl.text,
-              unit: _unitCtrl.text,
-              dimension: _dimensionCtrl.text,
-              thickness: _thicknessCtrl.text,
-              description: _descCtrl.text,
-              pdfUrl: _pdfUrlCtrl.text,
+              name: _nameCtrl.text.trim(),
+              sku: _skuCtrl.text.trim(),
+              finishingCode: _finishingCtrl.text.trim(),
+              dimension: _selectedDimension,
+              thickness: _selectedThickness!,
+              description: _descCtrl.text.trim(),
+              pdfUrl: _pdfUrlCtrl.text.trim(),
               rewardPoints: rewardPts,
               isActive: _isActive,
             )
           : await _productRepo.createProduct(
               manufacturerBusinessId: widget.args.manufacturerBusinessId,
-              name: _nameCtrl.text,
-              sku: _skuCtrl.text,
-              unit: _unitCtrl.text,
-              dimension: _dimensionCtrl.text,
-              thickness: _thicknessCtrl.text,
-              description: _descCtrl.text,
-              pdfUrl: _pdfUrlCtrl.text,
+              name: _nameCtrl.text.trim(),
+              sku: _skuCtrl.text.trim(),
+              finishingCode: _finishingCtrl.text.trim(),
+              dimension: _selectedDimension,
+              thickness: _selectedThickness!,
+              description: _descCtrl.text.trim(),
+              pdfUrl: _pdfUrlCtrl.text.trim(),
               rewardPoints: rewardPts,
             );
       if (mounted) {
@@ -144,8 +141,13 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currentDimension = _dimensionCtrl.text.trim().toLowerCase();
-    final currentThickness = _thicknessCtrl.text.trim().toLowerCase();
+    final previewTitle = Product.formatDisplayTitle(
+      name: _nameCtrl.text,
+      productCode: _skuCtrl.text,
+      finishingCode: _finishingCtrl.text,
+      dimension: _selectedDimension,
+      thickness: _selectedThickness,
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit Product' : 'Add Product')),
@@ -154,55 +156,95 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            Card(
+              elevation: 0,
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Catalog Display Preview',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      previewTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
               inputFormatters: [TextInputRules.businessOrProductNameFormatter],
               decoration: const InputDecoration(
                 labelText: 'Product Name *',
-                hintText: 'e.g. LaminateXPremium',
+                hintText: 'e.g. Royal Teak',
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Product name is required' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Product name is required'
+                  : null,
             ),
             const SizedBox(height: 12),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: _skuCtrl,
+                    textCapitalization: TextCapitalization.characters,
                     inputFormatters: [TextInputRules.codeFormatter],
                     decoration: const InputDecoration(
-                      labelText: 'SKU / Code',
-                      hintText: 'e.g. LAM-001',
+                      labelText: 'Product Code *',
+                      hintText: 'e.g. 1012',
+                    ),
+                    validator: (v) => TextInputRules.validate(
+                      v,
+                      allowedPattern: TextInputRules.codeAllowed,
+                      fieldName: 'Product code',
+                      required: true,
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextFormField(
-                    controller: _unitCtrl,
-                    inputFormatters: [
-                      TextInputRules.businessOrProductNameFormatter,
-                    ],
+                    controller: _finishingCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [TextInputRules.codeFormatter],
                     decoration: const InputDecoration(
-                      labelText: 'Unit',
-                      hintText: 'e.g. Sheet, Box',
+                      labelText: 'Finishing Code *',
+                      hintText: 'e.g. SF, HG, Matt',
+                    ),
+                    validator: (v) => TextInputRules.validate(
+                      v,
+                      allowedPattern: TextInputRules.codeAllowed,
+                      fieldName: 'Finishing code',
+                      required: true,
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-
-            // Optional Specifications Card with 1-tap quick presets
             Card(
               elevation: 0,
               color: theme.colorScheme.surfaceContainerLow,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
                 side: BorderSide(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  color:
+                      theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
                 ),
               ),
               child: Padding(
@@ -219,7 +261,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'Specifications (Optional)',
+                          'Laminate Specifications *',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -227,66 +269,38 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _dimensionCtrl,
-                      inputFormatters: [TextInputRules.specificationFormatter],
-                      decoration: InputDecoration(
-                        labelText: 'Dimension',
-                        hintText: 'e.g. 8×4 ft',
-                        prefixIcon: const Icon(Icons.straighten_outlined),
-                        suffixIcon: _dimensionCtrl.text.isNotEmpty
-                            ? IconButton(
-                                tooltip: 'Clear dimension',
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: _dimensionCtrl.clear,
-                              )
-                            : null,
-                      ),
+                    Text(
+                      'Dimension *',
+                      style: theme.textTheme.labelLarge,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      spacing: 8,
                       children: [
-                        for (final preset in _dimensionPresets)
+                        for (final dim in Product.allowedDimensions)
                           ChoiceChip(
-                            label: Text(preset),
-                            visualDensity: VisualDensity.compact,
-                            selected: currentDimension == preset.toLowerCase(),
+                            label: Text(dim),
+                            selected: _selectedDimension == dim,
                             onSelected: (_) =>
-                                _togglePreset(_dimensionCtrl, preset),
+                                setState(() => _selectedDimension = dim),
                           ),
                       ],
                     ),
                     const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _thicknessCtrl,
-                      inputFormatters: [TextInputRules.specificationFormatter],
-                      decoration: InputDecoration(
-                        labelText: 'Thickness',
-                        hintText: 'e.g. 1.0 mm',
-                        prefixIcon: const Icon(Icons.layers_outlined),
-                        suffixIcon: _thicknessCtrl.text.isNotEmpty
-                            ? IconButton(
-                                tooltip: 'Clear thickness',
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: _thicknessCtrl.clear,
-                              )
-                            : null,
-                      ),
+                    Text(
+                      'Thickness *',
+                      style: theme.textTheme.labelLarge,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      spacing: 8,
                       children: [
-                        for (final preset in _thicknessPresets)
+                        for (final thick in Product.allowedThicknesses)
                           ChoiceChip(
-                            label: Text(preset),
-                            visualDensity: VisualDensity.compact,
-                            selected: currentThickness == preset.toLowerCase(),
+                            label: Text(thick),
+                            selected: _selectedThickness == thick,
                             onSelected: (_) =>
-                                _togglePreset(_thicknessCtrl, preset),
+                                setState(() => _selectedThickness = thick),
                           ),
                       ],
                     ),
@@ -294,8 +308,20 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
                 ),
               ),
             ),
-
             const SizedBox(height: 16),
+            TextFormField(
+              controller: _pdfUrlCtrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Public Google Drive PDF Link *',
+                hintText: 'https://drive.google.com/file/d/.../view',
+                helperText:
+                    "Paste public 'Anyone with the link' Google Drive PDF URL",
+                prefixIcon: Icon(Icons.picture_as_pdf_outlined),
+              ),
+              validator: validateRequiredPublicPdfUrl,
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _descCtrl,
               maxLines: 3,
@@ -303,17 +329,6 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
               decoration: const InputDecoration(
                 labelText: 'Description (Optional)',
               ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _pdfUrlCtrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'PDF Reference URL (Optional)',
-                hintText: 'https://example.com/catalog.pdf',
-                prefixIcon: Icon(Icons.picture_as_pdf_outlined),
-              ),
-              validator: validateOptionalHttpUrl,
             ),
             if (context.watch<AuthBloc>().state.isRewardProgramAllowed) ...[
               const SizedBox(height: 12),

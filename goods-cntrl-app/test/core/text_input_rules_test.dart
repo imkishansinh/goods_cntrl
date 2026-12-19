@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goods_cntrl/core/utils/external_launcher.dart';
 import 'package:goods_cntrl/core/utils/text_input_rules.dart';
 
 String _applyFormatter(TextInputFormatter formatter, String input) {
@@ -107,6 +108,56 @@ void main() {
           allowedPattern: TextInputRules.personNameAllowed,
           fieldName: 'First Name',
           required: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('validateBusinessShortCode enforces 3 to 5 alphanumeric characters', () {
+      expect(
+        TextInputRules.validateBusinessShortCode(''),
+        'Business short code is required',
+      );
+      expect(
+        TextInputRules.validateBusinessShortCode('AB'),
+        contains('3 to 5'),
+      );
+      expect(
+        TextInputRules.validateBusinessShortCode('ABCDEF'),
+        contains('3 to 5'),
+      );
+      expect(TextInputRules.validateBusinessShortCode('LXP'), isNull);
+      expect(TextInputRules.validateBusinessShortCode('ks01a'), isNull);
+    });
+
+    test('validateGstNumber enforces 15-character Indian GSTIN format', () {
+      expect(
+        TextInputRules.validateGstNumber(''),
+        'GST number is required',
+      );
+      expect(
+        TextInputRules.validateGstNumber('24ABCDE1234'),
+        'GST number must be 15 alphanumeric characters',
+      );
+      expect(
+        TextInputRules.validateGstNumber('INVALIDGSTIN123'),
+        contains('valid 15-character GSTIN'),
+      );
+      expect(TextInputRules.validateGstNumber('24ABCDE1234F1Z5'), isNull);
+    });
+
+    test('validateRequiredPublicPdfUrl enforces mandatory valid http/https URL', () {
+      expect(
+        validateRequiredPublicPdfUrl(''),
+        'Public Google Drive PDF link is required',
+      );
+      expect(
+        validateRequiredPublicPdfUrl('not-a-url'),
+        contains('valid public link'),
+      );
+      expect(
+        validateRequiredPublicPdfUrl(
+          'https://drive.google.com/file/d/1A2B3C/view?usp=sharing',
         ),
         isNull,
       );

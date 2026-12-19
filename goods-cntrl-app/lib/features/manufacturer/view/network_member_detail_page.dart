@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/utils/text_input_rules.dart';
+import '../../../core/widgets/order_item_qty_label.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/kyc_repository.dart';
+import '../../../data/repositories/order_repository.dart';
+import '../../../data/repositories/reward_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../../domain/models/kyc.dart';
+import '../../../domain/models/order.dart';
+import '../../../domain/models/reward.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../launcher/network_member_detail_launcher.dart';
 import '../navigation/manufacturer_navigator.dart';
@@ -32,12 +38,19 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   final _businessRepo = getIt<BusinessRepository>();
   final _authRepo = getIt<AuthRepository>();
   final _kycRepo = getIt<KycRepository>();
+  final _orderRepo = getIt<OrderRepository>();
+  final _rewardRepo = getIt<RewardRepository>();
   final _navigator = getIt<ManufacturerNavigator>();
 
   late NetworkMemberItem _member;
   bool _changed = false;
   bool _updatingStatus = false;
 
+  // Business visiting cards
+  String? _visitingFrontUrl;
+  String? _visitingBackUrl;
+
+  // KYC state
   UserKycModel? _kyc;
   bool _loadingKyc = true;
   bool _reviewingKyc = false;
@@ -46,11 +59,187 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   String? _backSignedUrl;
   String? _pdfSignedUrl;
 
+  // Carpenter 360°: Rewards summary, Orders, Claims & Redemptions
+  CarpenterManufacturerRewardSummary? _rewardSummary;
+  bool _loadingRewardSummary = false;
+
+  List<OrderModel> _carpenterOrders = const [];
+  int _ordersPage = 0;
+  bool _ordersHasMore = false;
+  bool _loadingOrders = false;
+  bool _loadingMoreOrders = false;
+
+  bool _showRedemptions = false;
+  List<RewardClaim> _carpenterClaims = const [];
+  List<RewardRedemption> _carpenterRedemptions = const [];
+  int _rewardsPage = 0;
+  bool _rewardsHasMore = false;
+  bool _loadingRewardRequests = false;
+  bool _loadingMoreRewardRequests = false;
+
   @override
   void initState() {
     super.initState();
     _member = widget.args.member;
     _loadKyc();
+    _loadBusinessCardUrls();
+    if (_member.isCarpenter) {
+      _loadCarpenter360Data();
+    }
+  }
+
+  Future<void> _loadBusinessCardUrls() async {
+    final biz = _member.business;
+    if (biz == null) return;
+    try {
+      String? front;
+      String? back;
+      if (biz.visitingCardFrontPath != null &&
+          biz.visitingCardFrontPath!.isNotEmpty) {
+        front = await _authRepo.createVisitingCardSignedUrl(
+          biz.visitingCardFrontPath!,
+        );
+      }
+      if (biz.visitingCardBackPath != null &&
+          biz.visitingCardBackPath!.isNotEmpty) {
+        back = await _authRepo.createVisitingCardSignedUrl(
+          biz.visitingCardBackPath!,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _visitingFrontUrl = front;
+          _visitingBackUrl = back;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadCarpenter360Data() async {
+    await Future.wait([
+      _loadCarpenterRewardSummary(),
+      _loadCarpenterOrders(reset: true),
+      _loadCarpenterRewardRequests(reset: true),
+    ]);
+  }
+
+  Future<void> _loadCarpenterRewardSummary() async {
+    final mfg = context.read<AuthBloc>().state.primaryBusiness;
+    if (mfg == null || !_member.isCarpenter) return;
+    setState(() => _loadingRewardSummary = true);
+    try {
+      final summary = await _rewardRepo.getManufacturerCarpenterRewardSummary(
+        businessId: mfg.id,
+        carpenterUserId: _member.profile.id,
+      );
+      if (mounted) setState(() => _rewardSummary = summary);
+    } catch (_) {
+      // Ignore if reward program not active
+    } finally {
+      if (mounted) setState(() => _loadingRewardSummary = false);
+    }
+  }
+
+  Future<void> _loadCarpenterOrders({required bool reset}) async {
+    final mfg = context.read<AuthBloc>().state.primaryBusiness;
+    if (mfg == null || !_member.isCarpenter) return;
+
+    if (reset) {
+      setState(() {
+        _loadingOrders = true;
+        _ordersPage = 0;
+      });
+    } else {
+      if (_loadingMoreOrders || !_ordersHasMore) return;
+      setState(() => _loadingMoreOrders = true);
+    }
+
+    try {
+      final nextPage = reset ? 0 : _ordersPage + 1;
+      final res = await _orderRepo.getOrdersForManufacturer(
+        mfg.id,
+        orderType: OrderType.carpenter,
+        carpenterUserId: _member.profile.id,
+        page: nextPage,
+        pageSize: 10,
+      );
+      if (mounted) {
+        setState(() {
+          _carpenterOrders =
+              reset ? res.items : [..._carpenterOrders, ...res.items];
+          _ordersPage = nextPage;
+          _ordersHasMore = res.hasMore;
+        });
+      }
+    } catch (_) {
+      // Keep existing state
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingOrders = false;
+          _loadingMoreOrders = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadCarpenterRewardRequests({required bool reset}) async {
+    final mfg = context.read<AuthBloc>().state.primaryBusiness;
+    if (mfg == null || !_member.isCarpenter) return;
+
+    if (reset) {
+      setState(() {
+        _loadingRewardRequests = true;
+        _rewardsPage = 0;
+      });
+    } else {
+      if (_loadingMoreRewardRequests || !_rewardsHasMore) return;
+      setState(() => _loadingMoreRewardRequests = true);
+    }
+
+    try {
+      final nextPage = reset ? 0 : _rewardsPage + 1;
+      if (_showRedemptions) {
+        final res = await _rewardRepo.getManufacturerRedemptionsPage(
+          businessId: mfg.id,
+          carpenterUserId: _member.profile.id,
+          page: nextPage,
+          pageSize: 10,
+        );
+        if (mounted) {
+          setState(() {
+            _carpenterRedemptions =
+                reset ? res.items : [..._carpenterRedemptions, ...res.items];
+            _rewardsPage = nextPage;
+            _rewardsHasMore = res.hasMore;
+          });
+        }
+      } else {
+        final res = await _rewardRepo.getManufacturerClaimsPage(
+          businessId: mfg.id,
+          carpenterUserId: _member.profile.id,
+          page: nextPage,
+          pageSize: 10,
+        );
+        if (mounted) {
+          setState(() {
+            _carpenterClaims =
+                reset ? res.items : [..._carpenterClaims, ...res.items];
+            _rewardsPage = nextPage;
+            _rewardsHasMore = res.hasMore;
+          });
+        }
+      }
+    } catch (_) {
+      // Ignore if reward program unavailable
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingRewardRequests = false;
+          _loadingMoreRewardRequests = false;
+        });
+      }
+    }
   }
 
   Future<void> _loadKyc() async {
@@ -171,12 +360,12 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
               profile: refreshed,
               business: _member.business,
               connection: _member.connection,
+              dealerConnection: _member.dealerConnection,
+              parentDistributorName: _member.parentDistributorName,
             );
           });
         }
-      } catch (_) {
-        // Keep changed flag so list still refreshes on pop
-      }
+      } catch (_) {}
     }
   }
 
@@ -207,6 +396,8 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
               manufacturerBusiness: conn.manufacturerBusiness,
               createdAt: conn.createdAt,
             ),
+            dealerConnection: _member.dealerConnection,
+            parentDistributorName: _member.parentDistributorName,
           );
         });
         ScaffoldMessenger.of(context).showSnackBar(
@@ -232,6 +423,9 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
     final user = _member.profile;
     final business = _member.business;
     final conn = _member.connection;
+    final dateFmt = DateFormat('dd MMM yyyy');
+    final isRewardAllowed =
+        context.watch<AuthBloc>().state.isRewardProgramAllowed;
 
     return PopScope(
       canPop: false,
@@ -247,6 +441,13 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
             onPressed: () =>
                 context.pop(NetworkMemberDetailResult(changed: _changed)),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'Edit Personal Details',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _editUser,
+            ),
+          ],
         ),
         body: ListView(
           padding: const EdgeInsets.all(16),
@@ -295,7 +496,9 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                                 label: user.userType.label,
                                 color: _member.isDistributor
                                     ? Colors.teal
-                                    : Colors.indigo,
+                                    : _member.isDealer
+                                        ? Colors.deepOrange.shade700
+                                        : Colors.indigo,
                               ),
                               if (conn != null) StatusBadge.access(conn.status),
                             ],
@@ -349,6 +552,21 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                       subtitle: Text(user.gender.label),
                     ),
                     ListTile(
+                      leading: const Icon(Icons.cake_outlined),
+                      title: const Text('Birth Date'),
+                      subtitle: Text(
+                        user.birthDate != null
+                            ? dateFmt.format(user.birthDate!)
+                            : 'Not set',
+                      ),
+                    ),
+                    if (user.anniversaryDate != null)
+                      ListTile(
+                        leading: const Icon(Icons.celebration_outlined),
+                        title: const Text('Anniversary Date'),
+                        subtitle: Text(dateFmt.format(user.anniversaryDate!)),
+                      ),
+                    ListTile(
                       leading: const Icon(Icons.location_on_outlined),
                       title: const Text('Address'),
                       subtitle: Text(user.formattedAddress ?? 'Not provided'),
@@ -378,11 +596,32 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                       ListTile(
                         leading: const Icon(Icons.storefront_outlined),
                         title: const Text('Business Name'),
-                        subtitle: Text(business.businessName),
+                        subtitle: Text(business.displayNameWithShortCode),
                       ),
+                      if (_member.parentDistributorName != null &&
+                          _member.parentDistributorName!.isNotEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.hub_outlined),
+                          title: const Text('Connected Distributor'),
+                          subtitle: Text(_member.parentDistributorName!),
+                        ),
+                      if (business.shortCode != null &&
+                          business.shortCode!.trim().isNotEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.badge_outlined),
+                          title: const Text('Business Short Code'),
+                          subtitle: Text(business.shortCode!),
+                        ),
+                      if (business.gstNumber != null &&
+                          business.gstNumber!.trim().isNotEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.receipt_long_outlined),
+                          title: const Text('GST Number'),
+                          subtitle: Text(business.gstNumber!),
+                        ),
                       ListTile(
                         leading: const Icon(Icons.qr_code_2),
-                        title: const Text('Business Code'),
+                        title: const Text('Invite Code'),
                         subtitle: Text(business.uniqueCode),
                       ),
                       ListTile(
@@ -391,7 +630,62 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                         subtitle:
                             Text(business.formattedAddress ?? 'Not provided'),
                       ),
-                      if (conn != null) ...[
+                      if (business.hasGpsLocation)
+                        ListTile(
+                          leading: const Icon(Icons.my_location_outlined),
+                          title: const Text('GPS Location'),
+                          subtitle: Text(
+                            '${business.latitude!.toStringAsFixed(5)}, ${business.longitude!.toStringAsFixed(5)}',
+                          ),
+                          trailing: OutlinedButton.icon(
+                            onPressed: () => launchExternalUrl(
+                              context,
+                              business.googleMapsUrl!,
+                            ),
+                            icon: const Icon(Icons.map_outlined, size: 16),
+                            label: const Text('Maps'),
+                          ),
+                        ),
+                      if (_visitingFrontUrl != null ||
+                          _visitingBackUrl != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Marketing / Visiting ID Card',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  if (_visitingFrontUrl != null)
+                                    Expanded(
+                                      child: _ImagePreviewTile(
+                                        label: 'Front',
+                                        url: _visitingFrontUrl!,
+                                      ),
+                                    ),
+                                  if (_visitingFrontUrl != null &&
+                                      _visitingBackUrl != null)
+                                    const SizedBox(width: 10),
+                                  if (_visitingBackUrl != null)
+                                    Expanded(
+                                      child: _ImagePreviewTile(
+                                        label: 'Back',
+                                        url: _visitingBackUrl!,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (conn != null && _member.isDistributor) ...[
                         const Divider(height: 1),
                         Padding(
                           padding: const EdgeInsets.all(14),
@@ -454,12 +748,421 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
             ],
             const SizedBox(height: 12),
             _buildKycCard(theme),
+
+            // Carpenter 360° Sections: Rewards Summary, Orders, Reward Claims & Redemptions
+            if (_member.isCarpenter) ...[
+              if (isRewardAllowed ||
+                  (_rewardSummary != null && _rewardSummary!.hasAnyActivity)) ...[
+                const SizedBox(height: 12),
+                _buildCarpenterRewardSummaryCard(theme),
+              ],
+              const SizedBox(height: 12),
+              _buildCarpenterOrdersCard(theme),
+              if (isRewardAllowed ||
+                  (_rewardSummary != null && _rewardSummary!.hasAnyActivity)) ...[
+                const SizedBox(height: 12),
+                _buildCarpenterRewardsHistoryCard(theme),
+              ],
+            ],
+
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: _editUser,
               icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit Details'),
+              label: const Text('Edit Personal Details'),
             ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCarpenterRewardSummaryCard(ThemeData theme) {
+    final s = _rewardSummary;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.stars_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Reward Points Summary',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_loadingRewardSummary)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatMetricTile(
+                      label: 'Earned So Far',
+                      value: '${s?.lifetimeEarnedPoints ?? 0} pts',
+                      highlight: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StatMetricTile(
+                      label: 'Available',
+                      value: '${s?.availablePoints ?? 0} pts',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StatMetricTile(
+                      label: 'Redeemed',
+                      value: '${s?.lifetimeRedeemedPoints ?? 0} pts',
+                    ),
+                  ),
+                ],
+              ),
+            if (s != null &&
+                (s.paidRedemptionsRupees > 0 ||
+                    s.pendingRedemptionsRupees > 0)) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Payouts — Paid: ₹${s.paidRedemptionsRupees.toStringAsFixed(0)} • '
+                'Pending: ₹${s.pendingRedemptionsRupees.toStringAsFixed(0)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCarpenterOrdersCard(ThemeData theme) {
+    final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.receipt_long_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Carpenter Orders (${_carpenterOrders.length}${_ordersHasMore ? '+' : ''})',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh Orders',
+                  icon: const Icon(Icons.refresh, size: 18),
+                  onPressed: () => _loadCarpenterOrders(reset: true),
+                ),
+              ],
+            ),
+            if (_loadingOrders)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_carpenterOrders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'No orders placed by or for this Carpenter yet.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 6),
+              for (var i = 0; i < _carpenterOrders.length; i++) ...[
+                if (i > 0) const Divider(height: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _navigator.openOrderDetail(
+                    context,
+                    order: _carpenterOrders[i],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _carpenterOrders[i].orderNumber,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            StatusBadge.order(_carpenterOrders[i].status),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (_carpenterOrders[i].dealerName != null)
+                              'Dealer: ${_carpenterOrders[i].dealerName}',
+                            'Distributor: ${_carpenterOrders[i].distributorName ?? '-'}',
+                          ].join(' • '),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        for (final item in _carpenterOrders[i].items)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.formattedProductDisplayName,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                OrderItemQtyLabel(item: item),
+                              ],
+                            ),
+                          ),
+                        if (_carpenterOrders[i].guest != null)
+                          Text(
+                            'Customer: ${_carpenterOrders[i].guest!.name}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        Text(
+                          dateFmt.format(
+                            _carpenterOrders[i].createdAt.toLocal(),
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (_ordersHasMore) ...[
+                const SizedBox(height: 8),
+                Center(
+                  child: OutlinedButton(
+                    onPressed: _loadingMoreOrders
+                        ? null
+                        : () => _loadCarpenterOrders(reset: false),
+                    child: Text(
+                      _loadingMoreOrders ? 'Loading...' : 'Load More Orders',
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCarpenterRewardsHistoryCard(ThemeData theme) {
+    final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.qr_code_scanner,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Reward Claims & Redemptions',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('QR Scans'),
+                  selected: !_showRedemptions,
+                  onSelected: (_) {
+                    setState(() => _showRedemptions = false);
+                    _loadCarpenterRewardRequests(reset: true);
+                  },
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Redemptions'),
+                  selected: _showRedemptions,
+                  onSelected: (_) {
+                    setState(() => _showRedemptions = true);
+                    _loadCarpenterRewardRequests(reset: true);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (_loadingRewardRequests)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (!_showRedemptions && _carpenterClaims.isEmpty)
+              Text(
+                'No QR scans claimed by this Carpenter yet.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else if (_showRedemptions && _carpenterRedemptions.isEmpty)
+              Text(
+                'No redemption requests from this Carpenter yet.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else if (!_showRedemptions) ...[
+              for (var i = 0; i < _carpenterClaims.length; i++) ...[
+                if (i > 0) const Divider(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _carpenterClaims[i].formattedProductDisplayName,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '+${_carpenterClaims[i].points} pts'
+                            '${_carpenterClaims[i].lotCode != null ? ' • ${_carpenterClaims[i].lotCode}' : ''}'
+                            '${_carpenterClaims[i].createdAt != null ? ' • ${dateFmt.format(_carpenterClaims[i].createdAt!.toLocal())}' : ''}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    StatusBadge(
+                      label: _carpenterClaims[i].status.label,
+                      color: switch (_carpenterClaims[i].status) {
+                        RewardClaimStatus.approved => Colors.green,
+                        RewardClaimStatus.pending => Colors.orange,
+                        RewardClaimStatus.rejected => Colors.red,
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ] else ...[
+              for (var i = 0; i < _carpenterRedemptions.length; i++) ...[
+                if (i > 0) const Divider(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${_carpenterRedemptions[i].points} pts • ₹${_carpenterRedemptions[i].rupeesAmount.toStringAsFixed(2)}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (_carpenterRedemptions[i].createdAt != null)
+                            Text(
+                              dateFmt.format(
+                                _carpenterRedemptions[i].createdAt!.toLocal(),
+                              ),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (_carpenterRedemptions[i].status ==
+                            RewardRedemptionStatus.pending ||
+                        _carpenterRedemptions[i].status ==
+                            RewardRedemptionStatus.approved)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: TextButton(
+                          onPressed: () async {
+                            await _rewardRepo.reviewRedemption(
+                              redemptionId: _carpenterRedemptions[i].id,
+                              status: RewardRedemptionStatus.paid,
+                            );
+                            await _loadCarpenter360Data();
+                          },
+                          child: const Text('Mark Paid'),
+                        ),
+                      ),
+                    StatusBadge(
+                      label: _carpenterRedemptions[i].status.label,
+                      color: switch (_carpenterRedemptions[i].status) {
+                        RewardRedemptionStatus.paid => Colors.green,
+                        RewardRedemptionStatus.approved => Colors.blue,
+                        RewardRedemptionStatus.pending => Colors.orange,
+                        RewardRedemptionStatus.rejected => Colors.red,
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ],
+            if (_rewardsHasMore) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: OutlinedButton(
+                  onPressed: _loadingMoreRewardRequests
+                      ? null
+                      : () => _loadCarpenterRewardRequests(reset: false),
+                  child: Text(
+                    _loadingMoreRewardRequests ? 'Loading...' : 'Load More',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -515,7 +1218,8 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                     ),
                   ),
                   IconButton(
-                    tooltip: _showFullAadhaar ? 'Mask number' : 'Show full number',
+                    tooltip:
+                        _showFullAadhaar ? 'Mask number' : 'Show full number',
                     icon: Icon(
                       _showFullAadhaar
                           ? Icons.visibility_off_outlined
@@ -539,7 +1243,7 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                   children: [
                     if (_frontSignedUrl != null)
                       Expanded(
-                        child: _KycDocPreviewTile(
+                        child: _ImagePreviewTile(
                           label: 'Front',
                           url: _frontSignedUrl!,
                         ),
@@ -548,7 +1252,7 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                       const SizedBox(width: 10),
                     if (_backSignedUrl != null)
                       Expanded(
-                        child: _KycDocPreviewTile(
+                        child: _ImagePreviewTile(
                           label: 'Back',
                           url: _backSignedUrl!,
                         ),
@@ -608,8 +1312,55 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   }
 }
 
-class _KycDocPreviewTile extends StatelessWidget {
-  const _KycDocPreviewTile({required this.label, required this.url});
+class _StatMetricTile extends StatelessWidget {
+  const _StatMetricTile({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: highlight
+            ? theme.colorScheme.primaryContainer
+            : theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: highlight
+                  ? theme.colorScheme.onPrimaryContainer
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: highlight ? theme.colorScheme.onPrimaryContainer : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ImagePreviewTile extends StatelessWidget {
+  const _ImagePreviewTile({required this.label, required this.url});
 
   final String label;
   final String url;

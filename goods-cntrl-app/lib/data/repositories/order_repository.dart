@@ -17,6 +17,7 @@ class OrderRepository {
     String manufacturerBusinessId, {
     OrderStatus? status,
     OrderType? orderType,
+    String? carpenterUserId,
     bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
@@ -25,6 +26,7 @@ class OrderRepository {
       manufacturerBusinessId,
       status: status,
       orderType: orderType,
+      carpenterUserId: carpenterUserId,
       pendingPaymentsOnly: pendingPaymentsOnly,
       page: page,
       pageSize: pageSize,
@@ -40,12 +42,39 @@ class OrderRepository {
     String distributorBusinessId, {
     OrderStatus? status,
     OrderType? orderType,
+    bool directCarpenterOnly = false,
+    bool actionableReceivablesOnly = false,
     bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
   }) async {
     final rows = await _service.fetchOrdersForDistributor(
       distributorBusinessId,
+      status: status,
+      orderType: orderType,
+      directCarpenterOnly: directCarpenterOnly,
+      actionableReceivablesOnly: actionableReceivablesOnly,
+      pendingPaymentsOnly: pendingPaymentsOnly,
+      page: page,
+      pageSize: pageSize,
+    );
+    return PaginatedResult.fromFetchedRows(
+      rows.map(OrderModel.fromJson).toList(),
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<PaginatedResult<OrderModel>> getOrdersForDealer(
+    String dealerBusinessId, {
+    OrderStatus? status,
+    OrderType? orderType,
+    bool pendingPaymentsOnly = false,
+    int page = 0,
+    int pageSize = PaginatedResult.defaultPageSize,
+  }) async {
+    final rows = await _service.fetchOrdersForDealer(
+      dealerBusinessId,
       status: status,
       orderType: orderType,
       pendingPaymentsOnly: pendingPaymentsOnly,
@@ -98,9 +127,10 @@ class OrderRepository {
 
   Future<String> createOrder({
     required String manufacturerBusinessId,
-    required String distributorBusinessId,
     required String carpenterUserId,
     required List<OrderItemDraft> items,
+    String? distributorBusinessId,
+    String? dealerBusinessId,
     String? notes,
     String? guestName,
     String? guestMobile,
@@ -110,9 +140,10 @@ class OrderRepository {
   }) async {
     final id = await _service.createOrderWithItems(
       manufacturerBusinessId: manufacturerBusinessId,
-      distributorBusinessId: distributorBusinessId,
       carpenterUserId: carpenterUserId,
       items: items.map((e) => e.toRpcJson()).toList(),
+      distributorBusinessId: distributorBusinessId,
+      dealerBusinessId: dealerBusinessId,
       notes: notes,
       guestName: guestName,
       guestMobile: guestMobile,
@@ -133,6 +164,24 @@ class OrderRepository {
     final id = await _service.createDistributorOrderWithItems(
       manufacturerBusinessId: manufacturerBusinessId,
       distributorBusinessId: distributorBusinessId,
+      items: items.map((e) => e.toRpcJson()).toList(),
+      notes: notes,
+    );
+    ordersRevision.value++;
+    return id;
+  }
+
+  Future<String> createDealerOrder({
+    required String manufacturerBusinessId,
+    required String distributorBusinessId,
+    required String dealerBusinessId,
+    required List<OrderItemDraft> items,
+    String? notes,
+  }) async {
+    final id = await _service.createDealerOrderWithItems(
+      manufacturerBusinessId: manufacturerBusinessId,
+      distributorBusinessId: distributorBusinessId,
+      dealerBusinessId: dealerBusinessId,
       items: items.map((e) => e.toRpcJson()).toList(),
       notes: notes,
     );

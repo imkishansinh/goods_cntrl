@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/utils/text_input_rules.dart';
+import '../../../core/widgets/location_capture_field.dart';
 import '../../../core/widgets/user_avatar.dart';
+import '../../../core/widgets/visiting_card_upload_field.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../domain/enums/app_enums.dart';
@@ -19,7 +22,7 @@ import '../../kyc/view/widgets/aadhaar_upload_form.dart';
 import '../launcher/onboarding_launcher.dart';
 import '../navigation/onboarding_navigator.dart';
 
-enum _OnboardingRoleChoice { manufacturer, distributor, carpenter }
+enum _OnboardingRoleChoice { manufacturer, distributor, dealer, carpenter }
 
 class _OnboardingFlowState extends Equatable {
   const _OnboardingFlowState({
@@ -33,6 +36,8 @@ class _OnboardingFlowState extends Equatable {
     this.mobile,
     this.address,
     this.pincode,
+    this.birthDate,
+    this.anniversaryDate,
     this.photoBytes,
     this.photoExt,
     this.businessName,
@@ -51,6 +56,8 @@ class _OnboardingFlowState extends Equatable {
   final String? mobile;
   final String? address;
   final String? pincode;
+  final DateTime? birthDate;
+  final DateTime? anniversaryDate;
   final Uint8List? photoBytes;
   final String? photoExt;
   final String? businessName;
@@ -58,8 +65,14 @@ class _OnboardingFlowState extends Equatable {
   final String? businessPincode;
   final bool accountCreated;
 
+  bool get needsBusinessStep =>
+      role == _OnboardingRoleChoice.manufacturer ||
+      role == _OnboardingRoleChoice.distributor ||
+      role == _OnboardingRoleChoice.dealer;
+
   bool get shouldShowKycStep =>
       (role == _OnboardingRoleChoice.distributor ||
+          role == _OnboardingRoleChoice.dealer ||
           role == _OnboardingRoleChoice.carpenter) &&
       (validatedInvite?.effectiveKycPolicy ?? KycPolicy.optional) !=
           KycPolicy.disabled;
@@ -69,7 +82,8 @@ class _OnboardingFlowState extends Equatable {
       lastName != null &&
       mobile != null &&
       address != null &&
-      pincode != null;
+      pincode != null &&
+      birthDate != null;
 
   _OnboardingFlowState copyWith({
     _OnboardingRoleChoice? role,
@@ -82,6 +96,9 @@ class _OnboardingFlowState extends Equatable {
     String? mobile,
     String? address,
     String? pincode,
+    DateTime? birthDate,
+    DateTime? anniversaryDate,
+    bool clearAnniversaryDate = false,
     Uint8List? photoBytes,
     String? photoExt,
     bool clearPhoto = false,
@@ -101,6 +118,10 @@ class _OnboardingFlowState extends Equatable {
       mobile: mobile ?? this.mobile,
       address: address ?? this.address,
       pincode: pincode ?? this.pincode,
+      birthDate: birthDate ?? this.birthDate,
+      anniversaryDate: clearAnniversaryDate
+          ? null
+          : (anniversaryDate ?? this.anniversaryDate),
       photoBytes: clearPhoto ? null : (photoBytes ?? this.photoBytes),
       photoExt: clearPhoto ? null : (photoExt ?? this.photoExt),
       businessName: businessName ?? this.businessName,
@@ -122,6 +143,8 @@ class _OnboardingFlowState extends Equatable {
         mobile,
         address,
         pincode,
+        birthDate,
+        anniversaryDate,
         photoBytes,
         photoExt,
         businessName,
@@ -139,7 +162,8 @@ class OnboardingFlowPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallbackInvite =
-        args.initialInviteCode ?? context.read<AuthBloc>().state.pendingInviteCode;
+        args.initialInviteCode ??
+        context.read<AuthBloc>().state.pendingInviteCode;
 
     return FlowBuilder<_OnboardingFlowState>(
       state: _OnboardingFlowState(inviteCode: fallbackInvite),
@@ -160,9 +184,7 @@ class OnboardingFlowPage extends StatelessWidget {
             MaterialPage(
               child: _PersonalDetailsStep(flowState: state),
             ),
-          if (state.hasPersonalDetails &&
-              (state.role == _OnboardingRoleChoice.manufacturer ||
-                  state.role == _OnboardingRoleChoice.distributor))
+          if (state.hasPersonalDetails && state.needsBusinessStep)
             MaterialPage(
               child: _BusinessDetailsStep(flowState: state),
             ),
@@ -212,6 +234,76 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
     }
   }
 
+  Future<_OnboardingRoleChoice?> _promptDistributorInviteRole(
+    String distributorName,
+  ) {
+    return showModalBottomSheet<_OnboardingRoleChoice>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'How are you joining $distributorName?',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Choose your role under this Distributor:',
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    Icons.store_mall_directory_outlined,
+                    color: Theme.of(ctx).colorScheme.primary,
+                  ),
+                  title: const Text(
+                    'Join as Dealer (Business)',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Register your Dealer business, onboard Carpenters, fulfill Carpenter orders, and place stock orders to this Distributor.',
+                  ),
+                  isThreeLine: true,
+                  onTap: () => Navigator.pop(ctx, _OnboardingRoleChoice.dealer),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    Icons.handyman_outlined,
+                    color: Theme.of(ctx).colorScheme.tertiary,
+                  ),
+                  title: const Text(
+                    'Join as Carpenter',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Browse products, place customer orders, and scan product QR stickers for rewards.',
+                  ),
+                  isThreeLine: true,
+                  onTap: () =>
+                      Navigator.pop(ctx, _OnboardingRoleChoice.carpenter),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _validateInviteAndContinue() async {
     final code = _codeCtrl.text.trim();
     if (code.isEmpty) {
@@ -228,15 +320,25 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
       if (result == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Invite code not found or business is not active yet.'),
+            content: Text(
+              'Invite code not found or business is not active yet.',
+            ),
           ),
         );
         return;
       }
 
-      final role = result.businessType == BusinessType.manufacturer
-          ? _OnboardingRoleChoice.distributor
-          : _OnboardingRoleChoice.carpenter;
+      _OnboardingRoleChoice? role;
+      if (result.businessType == BusinessType.manufacturer) {
+        role = _OnboardingRoleChoice.distributor;
+      } else if (result.businessType == BusinessType.dealer) {
+        role = _OnboardingRoleChoice.carpenter;
+      } else {
+        // Distributor invite code can onboard either a Dealer or a Carpenter
+        setState(() => _checking = false);
+        role = await _promptDistributorInviteRole(result.businessName);
+        if (role == null || !mounted) return;
+      }
 
       context.flow<_OnboardingFlowState>().update(
             (s) => s.copyWith(
@@ -247,7 +349,9 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
           );
     } on AppFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -280,7 +384,9 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
         children: [
           Text(
             'Step 1 of 3 — How are you joining GoodsCntrl?',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 16),
           Card(
@@ -295,7 +401,7 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Join with an Invite Code (Distributor / Carpenter)',
+                          'Join with an Invite Code (Distributor / Dealer / Carpenter)',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -305,7 +411,7 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Distributors join via a Manufacturer invite code. Carpenters join via a Distributor invite code.',
+                    'Distributors join via a Manufacturer code. Dealers join via a Distributor code. Carpenters join via a Distributor or Dealer code.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -360,7 +466,10 @@ class _RoleAndInviteStepState extends State<_RoleAndInviteStep> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.factory_outlined, color: theme.colorScheme.primary),
+                      Icon(
+                        Icons.factory_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -412,6 +521,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
   final _addressCtrl = TextEditingController();
   final _pincodeCtrl = TextEditingController();
   GenderType _gender = GenderType.male;
+  DateTime? _birthDate;
+  DateTime? _anniversaryDate;
   Uint8List? _photoBytes;
   String? _photoExt;
   bool _submitting = false;
@@ -429,8 +540,38 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
     super.dispose();
   }
 
+  Future<void> _pickBirthDate(FormFieldState<DateTime> field) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 28, 1, 1),
+      firstDate: DateTime(1930, 1, 1),
+      lastDate: now,
+      helpText: 'Select Birth Date',
+    );
+    if (picked != null && mounted) {
+      setState(() => _birthDate = picked);
+      field.didChange(picked);
+    }
+  }
+
+  Future<void> _pickAnniversaryDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _anniversaryDate ?? DateTime(now.year - 3, 1, 1),
+      firstDate: DateTime(1950, 1, 1),
+      lastDate: now,
+      helpText: 'Select Anniversary Date (Optional)',
+    );
+    if (picked != null && mounted) {
+      setState(() => _anniversaryDate = picked);
+    }
+  }
+
   Future<void> _next() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_birthDate == null) return;
 
     // Carpenter completes onboarding directly after personal details
     if (widget.flowState.role == _OnboardingRoleChoice.carpenter) {
@@ -452,6 +593,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
           mobile: _mobileCtrl.text,
           address: _addressCtrl.text,
           pincode: _pincodeCtrl.text,
+          birthDate: _birthDate!,
+          anniversaryDate: _anniversaryDate,
           photoUrl: photoUrl,
         );
         if (mounted) {
@@ -465,6 +608,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                     mobile: _mobileCtrl.text,
                     address: _addressCtrl.text,
                     pincode: _pincodeCtrl.text,
+                    birthDate: _birthDate,
+                    anniversaryDate: _anniversaryDate,
                     photoBytes: _photoBytes,
                     photoExt: _photoExt,
                     accountCreated: true,
@@ -480,6 +625,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                     mobile: _mobileCtrl.text,
                     address: _addressCtrl.text,
                     pincode: _pincodeCtrl.text,
+                    birthDate: _birthDate,
+                    anniversaryDate: _anniversaryDate,
                     photoBytes: _photoBytes,
                     photoExt: _photoExt,
                   ),
@@ -488,7 +635,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
         }
       } on AppFailure catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
         }
       } finally {
         if (mounted) setState(() => _submitting = false);
@@ -505,6 +654,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
             mobile: _mobileCtrl.text,
             address: _addressCtrl.text,
             pincode: _pincodeCtrl.text,
+            birthDate: _birthDate,
+            anniversaryDate: _anniversaryDate,
+            clearAnniversaryDate: _anniversaryDate == null,
             photoBytes: _photoBytes,
             photoExt: _photoExt,
             clearPhoto: _photoBytes == null,
@@ -514,8 +666,20 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
 
   @override
   Widget build(BuildContext context) {
-    final isCarpenter = widget.flowState.role == _OnboardingRoleChoice.carpenter;
+    final role = widget.flowState.role;
+    final isCarpenter = role == _OnboardingRoleChoice.carpenter;
     final invite = widget.flowState.validatedInvite;
+    final dateFmt = DateFormat('dd MMM yyyy');
+    final theme = Theme.of(context);
+
+    final roleSubtitle = switch (role) {
+      _OnboardingRoleChoice.carpenter => 'Role: Carpenter',
+      _OnboardingRoleChoice.dealer =>
+        'Role: Dealer (Distributor approval required)',
+      _OnboardingRoleChoice.distributor =>
+        'Role: Distributor (Manufacturer approval required)',
+      _ => 'Role: Manufacturer',
+    };
 
     return Scaffold(
       appBar: AppBar(title: const Text('Personal Details')),
@@ -526,18 +690,14 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
           children: [
             if (invite != null) ...[
               Card(
-                color: Theme.of(context).colorScheme.secondaryContainer,
+                color: theme.colorScheme.secondaryContainer,
                 child: ListTile(
                   leading: const Icon(Icons.verified_outlined),
                   title: Text(
                     'Joining ${invite.businessName}',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: Text(
-                    isCarpenter
-                        ? 'Role: Carpenter'
-                        : 'Role: Distributor (Manufacturer approval required)',
-                  ),
+                  subtitle: Text(roleSubtitle),
                 ),
               ),
               const SizedBox(height: 16),
@@ -565,9 +725,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                   const SizedBox(height: 6),
                   Text(
                     'Profile Photo (Optional)',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -578,7 +738,8 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
               textCapitalization: TextCapitalization.words,
               inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'First Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -586,14 +747,17 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
               textCapitalization: TextCapitalization.words,
               inputFormatters: [TextInputRules.personNameFormatter],
               decoration: const InputDecoration(labelText: 'Last Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _nickCtrl,
               textCapitalization: TextCapitalization.words,
               inputFormatters: [TextInputRules.personNameFormatter],
-              decoration: const InputDecoration(labelText: 'Nick Name (Optional)'),
+              decoration: const InputDecoration(
+                labelText: 'Nick Name (Optional)',
+              ),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<GenderType>(
@@ -607,6 +771,62 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
               },
             ),
             const SizedBox(height: 12),
+            FormField<DateTime>(
+              initialValue: _birthDate,
+              validator: (_) =>
+                  _birthDate == null ? 'Birth date is required' : null,
+              builder: (field) => InkWell(
+                onTap: () => _pickBirthDate(field),
+                borderRadius: BorderRadius.circular(12),
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Birth Date *',
+                    prefixIcon: const Icon(Icons.cake_outlined),
+                    errorText: field.errorText,
+                  ),
+                  child: Text(
+                    _birthDate != null
+                        ? dateFmt.format(_birthDate!)
+                        : 'Select birth date',
+                    style: TextStyle(
+                      color: _birthDate != null
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: _pickAnniversaryDate,
+              borderRadius: BorderRadius.circular(12),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: 'Anniversary Date (Optional)',
+                  prefixIcon: const Icon(Icons.celebration_outlined),
+                  suffixIcon: _anniversaryDate != null
+                      ? IconButton(
+                          tooltip: 'Clear anniversary date',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () =>
+                              setState(() => _anniversaryDate = null),
+                        )
+                      : null,
+                ),
+                child: Text(
+                  _anniversaryDate != null
+                      ? dateFmt.format(_anniversaryDate!)
+                      : 'Select anniversary date',
+                  style: TextStyle(
+                    color: _anniversaryDate != null
+                        ? theme.colorScheme.onSurface
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _mobileCtrl,
               keyboardType: TextInputType.phone,
@@ -614,8 +834,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                 labelText: 'Mobile Number *',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
-              validator: (v) =>
-                  (v == null || v.trim().length < 8) ? 'Enter a valid mobile number' : null,
+              validator: (v) => (v == null || v.trim().length < 8)
+                  ? 'Enter a valid mobile number'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -653,7 +874,9 @@ class _PersonalDetailsStepState extends State<_PersonalDetailsStep> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(isCarpenter ? 'Complete Setup' : 'Next: Business Details'),
+                  : Text(
+                      isCarpenter ? 'Complete Setup' : 'Next: Business Details',
+                    ),
             ),
           ],
         ),
@@ -674,8 +897,13 @@ class _BusinessDetailsStep extends StatefulWidget {
 class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
   final _formKey = GlobalKey<FormState>();
   final _businessNameCtrl = TextEditingController();
+  final _shortCodeCtrl = TextEditingController();
+  final _gstCtrl = TextEditingController();
   final _businessAddressCtrl = TextEditingController();
   final _businessPincodeCtrl = TextEditingController();
+  CapturedGpsLocation? _gpsLocation;
+  PickedCardPhoto? _frontCard;
+  PickedCardPhoto? _backCard;
   bool _submitting = false;
 
   final _authRepo = getIt<AuthRepository>();
@@ -683,6 +911,8 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
   @override
   void dispose() {
     _businessNameCtrl.dispose();
+    _shortCodeCtrl.dispose();
+    _gstCtrl.dispose();
     _businessAddressCtrl.dispose();
     _businessPincodeCtrl.dispose();
     super.dispose();
@@ -690,6 +920,8 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_gpsLocation == null || _frontCard == null || _backCard == null) return;
+
     setState(() => _submitting = true);
     try {
       final s = widget.flowState;
@@ -701,6 +933,21 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
         );
       }
 
+      final cardUploads = await Future.wait([
+        _authRepo.uploadVisitingCardPhoto(
+          bytes: _frontCard!.bytes,
+          fileExtension: _frontCard!.extension,
+          isFront: true,
+        ),
+        _authRepo.uploadVisitingCardPhoto(
+          bytes: _backCard!.bytes,
+          fileExtension: _backCard!.extension,
+          isFront: false,
+        ),
+      ]);
+      final frontPath = cardUploads[0];
+      final backPath = cardUploads[1];
+
       if (s.role == _OnboardingRoleChoice.manufacturer) {
         await _authRepo.completeManufacturerOnboarding(
           firstName: s.firstName!,
@@ -710,9 +957,40 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
           mobile: s.mobile!,
           address: s.address!,
           pincode: s.pincode!,
+          birthDate: s.birthDate!,
+          anniversaryDate: s.anniversaryDate,
           businessName: _businessNameCtrl.text,
           businessAddress: _businessAddressCtrl.text,
           businessPincode: _businessPincodeCtrl.text,
+          businessShortCode: _shortCodeCtrl.text,
+          gstNumber: _gstCtrl.text,
+          latitude: _gpsLocation!.latitude,
+          longitude: _gpsLocation!.longitude,
+          visitingCardFrontPath: frontPath,
+          visitingCardBackPath: backPath,
+          photoUrl: photoUrl,
+        );
+      } else if (s.role == _OnboardingRoleChoice.dealer) {
+        await _authRepo.completeDealerOnboarding(
+          inviteCode: s.inviteCode!,
+          firstName: s.firstName!,
+          lastName: s.lastName!,
+          nickName: s.nickName,
+          gender: s.gender,
+          mobile: s.mobile!,
+          address: s.address!,
+          pincode: s.pincode!,
+          birthDate: s.birthDate!,
+          anniversaryDate: s.anniversaryDate,
+          businessName: _businessNameCtrl.text,
+          businessAddress: _businessAddressCtrl.text,
+          businessPincode: _businessPincodeCtrl.text,
+          businessShortCode: _shortCodeCtrl.text,
+          gstNumber: _gstCtrl.text,
+          latitude: _gpsLocation!.latitude,
+          longitude: _gpsLocation!.longitude,
+          visitingCardFrontPath: frontPath,
+          visitingCardBackPath: backPath,
           photoUrl: photoUrl,
         );
       } else {
@@ -725,9 +1003,17 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
           mobile: s.mobile!,
           address: s.address!,
           pincode: s.pincode!,
+          birthDate: s.birthDate!,
+          anniversaryDate: s.anniversaryDate,
           businessName: _businessNameCtrl.text,
           businessAddress: _businessAddressCtrl.text,
           businessPincode: _businessPincodeCtrl.text,
+          businessShortCode: _shortCodeCtrl.text,
+          gstNumber: _gstCtrl.text,
+          latitude: _gpsLocation!.latitude,
+          longitude: _gpsLocation!.longitude,
+          visitingCardFrontPath: frontPath,
+          visitingCardBackPath: backPath,
           photoUrl: photoUrl,
         );
       }
@@ -754,7 +1040,9 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
       }
     } on AppFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -763,7 +1051,12 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
 
   @override
   Widget build(BuildContext context) {
-    final isManufacturer = widget.flowState.role == _OnboardingRoleChoice.manufacturer;
+    final roleLabel = switch (widget.flowState.role) {
+      _OnboardingRoleChoice.manufacturer => 'Manufacturer',
+      _OnboardingRoleChoice.dealer => 'Dealer',
+      _ => 'Distributor',
+    };
+
     return Scaffold(
       appBar: AppBar(title: const Text('Business Details')),
       body: Form(
@@ -772,12 +1065,10 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              isManufacturer
-                  ? 'Tell us about your Manufacturer business'
-                  : 'Tell us about your Distributor business',
+              'Tell us about your $roleLabel business',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -788,7 +1079,38 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
                 labelText: 'Business Name *',
                 prefixIcon: Icon(Icons.storefront_outlined),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _shortCodeCtrl,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                TextInputRules.alphanumericFormatter,
+                LengthLimitingTextInputFormatter(5),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Business Short Code * (3–5 chars)',
+                hintText: 'e.g. LXP or SHREE',
+                prefixIcon: Icon(Icons.short_text_rounded),
+              ),
+              validator: TextInputRules.validateBusinessShortCode,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _gstCtrl,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                TextInputRules.alphanumericFormatter,
+                LengthLimitingTextInputFormatter(15),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'GST Number *',
+                hintText: '15-character GSTIN (e.g. 24ABCDE1234F1Z5)',
+                prefixIcon: Icon(Icons.receipt_outlined),
+              ),
+              validator: TextInputRules.validateGstNumber,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -799,8 +1121,9 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
                 labelText: 'Business Address *',
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Business address is required' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Business address is required'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -816,6 +1139,18 @@ class _BusinessDetailsStepState extends State<_BusinessDetailsStep> {
                 prefixIcon: Icon(Icons.pin_drop_outlined),
               ),
               validator: (v) => validatePincode(v, required: true),
+            ),
+            const SizedBox(height: 16),
+            LocationCaptureField(
+              location: _gpsLocation,
+              onLocationCaptured: (loc) => setState(() => _gpsLocation = loc),
+            ),
+            const SizedBox(height: 16),
+            VisitingCardUploadField(
+              frontPhoto: _frontCard,
+              backPhoto: _backCard,
+              onFrontPicked: (p) => setState(() => _frontCard = p),
+              onBackPicked: (p) => setState(() => _backCard = p),
             ),
             const SizedBox(height: 24),
             FilledButton(

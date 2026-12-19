@@ -75,7 +75,18 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
         page: nextPage,
       );
       final countsFuture = reset
-          ? _businessRepo.getSubscriptionCountsForCarpenter(userId).catchError(
+          ? _businessRepo
+              .getCarpenterOrderPartners()
+              .then(
+                (partners) => (
+                  distributorCount: partners.length,
+                  manufacturerCount: partners
+                      .expand((p) => p.manufacturerIds)
+                      .toSet()
+                      .length,
+                ),
+              )
+              .catchError(
                 (_) => (
                   distributorCount: _distributorCount,
                   manufacturerCount: _manufacturerCount,
@@ -228,8 +239,12 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
                                         StatusBadge.order(order.status),
                                       ],
                                     ),
-                                    if (showDistributor || showManufacturer)
+                                    if (order.dealerName != null ||
+                                        showDistributor ||
+                                        showManufacturer)
                                       const SizedBox(height: 6),
+                                    if (order.dealerName != null)
+                                      Text('Dealer: ${order.dealerName}'),
                                     if (showDistributor)
                                       Text(
                                         'Distributor: ${order.distributorName ?? '-'}',
@@ -250,7 +265,7 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                item.productName ?? 'Product',
+                                                item.formattedProductDisplayName,
                                               ),
                                             ),
                                             const SizedBox(width: 10),

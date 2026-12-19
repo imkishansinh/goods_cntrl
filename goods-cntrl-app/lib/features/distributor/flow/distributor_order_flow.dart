@@ -9,6 +9,7 @@ import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/utils/text_input_rules.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/manufacturer_offer_banner_card.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/order_repository.dart';
@@ -426,10 +427,12 @@ class _SelectProductsStep extends StatefulWidget {
 
 class _SelectProductsStepState extends State<_SelectProductsStep> {
   final _productRepo = getIt<ProductRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
   final _orderRepo = getIt<OrderRepository>();
   final _notesCtrl = TextEditingController();
 
   List<Product> _products = const [];
+  List<ManufacturerOrderOffer> _offers = const [];
   final Map<String, OrderItemDraft> _cart = {};
   bool _loading = true;
   bool _submitting = false;
@@ -442,9 +445,8 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
         initial.manufacturerBusinessId == widget.manufacturer.id) {
       _cart[initial.id] = OrderItemDraft(
         productId: initial.id,
-        productName: initial.name,
+        productName: initial.formattedDisplayName,
         quantity: 1,
-        unit: initial.unit,
       );
     }
     _loadProducts();
@@ -458,11 +460,26 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
 
   Future<void> _loadProducts() async {
     try {
-      final list = await _productRepo.getProducts(
-        manufacturerBusinessId: widget.manufacturer.id,
-        activeOnly: true,
-      );
-      if (mounted) setState(() => _products = list);
+      final results = await Future.wait([
+        _productRepo.getProducts(
+          manufacturerBusinessId: widget.manufacturer.id,
+          activeOnly: true,
+        ),
+        if (widget.orderType == OrderType.distributor)
+          _businessRepo
+              .getVisibleManufacturerOrderOffers(
+                manufacturerIds: [widget.manufacturer.id],
+              )
+              .catchError((_) => const <ManufacturerOrderOffer>[])
+        else
+          Future.value(const <ManufacturerOrderOffer>[]),
+      ]);
+      if (mounted) {
+        setState(() {
+          _products = results[0] as List<Product>;
+          _offers = results[1] as List<ManufacturerOrderOffer>;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -477,9 +494,8 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
       } else {
         _cart[product.id] = OrderItemDraft(
           productId: product.id,
-          productName: product.name,
+          productName: product.formattedDisplayName,
           quantity: nextQty,
-          unit: product.unit,
         );
       }
     });
@@ -519,12 +535,23 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
 
   @override
   Widget build(BuildContext context) {
+    final activeOffers = _offers.where((o) => o.hasActiveOffers).toList();
     return Scaffold(
-      appBar: AppBar(title: Text('Products — ${widget.manufacturer.businessName}')),
+      appBar: AppBar(
+        title: Text('Products — ${widget.manufacturer.businessName}'),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                if (activeOffers.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: ManufacturerOfferBannerCard(
+                      offers: activeOffers,
+                      compact: true,
+                    ),
+                  ),
                 Expanded(
                   child: _products.isEmpty
                       ? const EmptyStateView(
@@ -557,12 +584,11 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
                                   extra: ProductDetailArgs(product: product),
                                 ),
                                 title: Text(
-                                  product.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                  product.formattedDisplayName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                                subtitle: product.unit != null
-                                    ? Text('Unit: ${product.unit}')
-                                    : null,
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [

@@ -235,7 +235,11 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
                 segments: const [
                   ButtonSegment(
                     value: OrderType.carpenter,
-                    label: Text('Carpenter Orders', maxLines: 1, softWrap: false),
+                    label: Text('Carpenter', maxLines: 1, softWrap: false),
+                  ),
+                  ButtonSegment(
+                    value: OrderType.dealer,
+                    label: Text('Dealer', maxLines: 1, softWrap: false),
                   ),
                   ButtonSegment(
                     value: OrderType.distributor,
@@ -374,9 +378,22 @@ class _DistributorOrderCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
+              if (order.isDealerOrder || order.dealerName != null)
+                Text('Dealer: ${order.dealerName ?? '-'}'),
               if (order.isCarpenterOrder)
                 Text(
                   'Carpenter: ${order.carpenterName ?? '-'} (${order.carpenterMobile ?? ''})',
+                ),
+              if (order.isCarpenterOrder && order.isViaDealer)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Fulfilled by Dealer',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.deepOrange.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
                 ),
               if (showManufacturer)
                 Text(
@@ -389,7 +406,7 @@ class _DistributorOrderCard extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     children: [
-                      Expanded(child: Text(item.productName ?? 'Product')),
+                      Expanded(child: Text(item.formattedProductDisplayName)),
                       const SizedBox(width: 10),
                       OrderItemQtyLabel(item: item),
                     ],
