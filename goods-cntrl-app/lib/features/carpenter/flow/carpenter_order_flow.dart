@@ -319,6 +319,13 @@ class _SelectPartnerAndItemsStepState
                                     final product = visibleProducts[index];
                                     final qty =
                                         _cart[product.id]?.quantity ?? 0;
+                                    final showMfgName = visibleProducts
+                                            .map(
+                                              (p) => p.manufacturerBusinessId,
+                                            )
+                                            .toSet()
+                                            .length >
+                                        1;
                                     return Card(
                                       child: ListTile(
                                         onTap: () => context.push(
@@ -329,18 +336,31 @@ class _SelectPartnerAndItemsStepState
                                         ),
                                         title: Text(
                                           product.formattedDisplayName,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                         ),
-                                        subtitle: product.manufacturerName !=
-                                                null
-                                            ? Text(product.manufacturerName!)
+                                        subtitle: (showMfgName &&
+                                                product.manufacturerName !=
+                                                    null)
+                                            ? Text(
+                                                product.manufacturerName!,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall,
+                                              )
                                             : null,
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             IconButton(
+                                              visualDensity:
+                                                  VisualDensity.compact,
                                               icon: const Icon(
                                                 Icons.remove_circle_outline,
                                               ),
@@ -353,10 +373,12 @@ class _SelectPartnerAndItemsStepState
                                               qty.toStringAsFixed(0),
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
-                                                fontSize: 16,
+                                                fontSize: 15,
                                               ),
                                             ),
                                             IconButton(
+                                              visualDensity:
+                                                  VisualDensity.compact,
                                               icon: const Icon(
                                                 Icons.add_circle_outline,
                                               ),

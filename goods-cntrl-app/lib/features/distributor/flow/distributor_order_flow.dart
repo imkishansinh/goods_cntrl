@@ -585,14 +585,18 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
                                 ),
                                 title: Text(
                                   product.formattedDisplayName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     IconButton(
+                                      visualDensity: VisualDensity.compact,
                                       icon: const Icon(Icons.remove_circle_outline),
                                       onPressed:
                                           qty > 0 ? () => _updateQty(product, -1) : null,
@@ -601,10 +605,11 @@ class _SelectProductsStepState extends State<_SelectProductsStep> {
                                       qty.toStringAsFixed(0),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 16,
+                                        fontSize: 15,
                                       ),
                                     ),
                                     IconButton(
+                                      visualDensity: VisualDensity.compact,
                                       icon: const Icon(Icons.add_circle_outline),
                                       onPressed: () => _updateQty(product, 1),
                                     ),

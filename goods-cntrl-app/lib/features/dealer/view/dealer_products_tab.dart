@@ -172,6 +172,9 @@ class _DealerProductsTabState extends State<DealerProductsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showManufacturerName =
+        _products.map((p) => p.manufacturerBusinessId).toSet().length > 1;
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
@@ -238,7 +241,8 @@ class _DealerProductsTabState extends State<DealerProductsTab> {
                         ),
                         itemBuilder: (context, product, _) {
                           final subtitleParts = [
-                            if (product.manufacturerName != null &&
+                            if (showManufacturerName &&
+                                product.manufacturerName != null &&
                                 product.manufacturerName!.trim().isNotEmpty)
                               product.manufacturerName!.trim(),
                             if (product.description != null &&
@@ -250,7 +254,9 @@ class _DealerProductsTabState extends State<DealerProductsTab> {
                               onTap: () => _openProductDetail(product),
                               title: Text(
                                 product.formattedDisplayName,
-                                style: const TextStyle(
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -258,17 +264,22 @@ class _DealerProductsTabState extends State<DealerProductsTab> {
                                   ? null
                                   : Text(
                                       subtitleParts.join(' • '),
-                                      maxLines: 2,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
                                     ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (product.hasPdfUrl)
                                     IconButton(
+                                      visualDensity: VisualDensity.compact,
                                       tooltip: 'Open PDF Reference',
                                       icon: const Icon(
                                         Icons.picture_as_pdf_outlined,
+                                        size: 20,
                                       ),
                                       onPressed: () => launchExternalUrl(
                                         context,
@@ -276,6 +287,12 @@ class _DealerProductsTabState extends State<DealerProductsTab> {
                                       ),
                                     ),
                                   FilledButton.tonal(
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(56, 36),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
                                     onPressed: () => _startOrder(product),
                                     child: const Text('Order'),
                                   ),

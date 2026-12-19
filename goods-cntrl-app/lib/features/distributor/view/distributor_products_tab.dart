@@ -10,6 +10,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
+import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/product.dart';
@@ -28,11 +29,13 @@ class DistributorProductsTab extends StatefulWidget {
 
 class _DistributorProductsTabState extends State<DistributorProductsTab> {
   final _productRepo = getIt<ProductRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<DistributorNavigator>();
   final _searchCtrl = TextEditingController();
   Timer? _debounce;
 
   List<Product> _products = const [];
+  int _connectedManufacturerCount = 0;
   String _query = '';
   int _page = 0;
   bool _hasMore = false;
@@ -43,7 +46,20 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
   @override
   void initState() {
     super.initState();
+    _loadConnectedManufacturerCount();
     _load(reset: true);
+  }
+
+  Future<void> _loadConnectedManufacturerCount() async {
+    final business = context.read<AuthBloc>().state.primaryBusiness;
+    if (business == null) return;
+    try {
+      final count = await _businessRepo
+          .getActiveManufacturerCountForDistributor(business.id);
+      if (mounted && count != _connectedManufacturerCount) {
+        setState(() => _connectedManufacturerCount = count);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -172,6 +188,9 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showManufacturerName = _connectedManufacturerCount > 1 ||
+        _products.map((p) => p.manufacturerBusinessId).toSet().length > 1;
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
@@ -238,7 +257,8 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
                         ),
                         itemBuilder: (context, product, _) {
                           final subtitleParts = [
-                            if (product.manufacturerName != null &&
+                            if (showManufacturerName &&
+                                product.manufacturerName != null &&
                                 product.manufacturerName!.trim().isNotEmpty)
                               product.manufacturerName!.trim(),
                             if (product.description != null &&
@@ -250,7 +270,9 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
                               onTap: () => _openProductDetail(product),
                               title: Text(
                                 product.formattedDisplayName,
-                                style: const TextStyle(
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -258,17 +280,22 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
                                   ? null
                                   : Text(
                                       subtitleParts.join(' • '),
-                                      maxLines: 2,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
                                     ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (product.hasPdfUrl)
                                     IconButton(
+                                      visualDensity: VisualDensity.compact,
                                       tooltip: 'Open PDF Reference',
                                       icon: const Icon(
                                         Icons.picture_as_pdf_outlined,
+                                        size: 20,
                                       ),
                                       onPressed: () => launchExternalUrl(
                                         context,
@@ -276,6 +303,12 @@ class _DistributorProductsTabState extends State<DistributorProductsTab> {
                                       ),
                                     ),
                                   FilledButton.tonal(
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(56, 36),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
                                     onPressed: () => _startOrder(product),
                                     child: const Text('Order'),
                                   ),

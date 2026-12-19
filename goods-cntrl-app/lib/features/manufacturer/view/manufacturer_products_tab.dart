@@ -145,13 +145,26 @@ class _ManufacturerProductsTabState extends State<ManufacturerProductsTab> {
                       child: ListTile(
                         title: Text(
                           product.formattedDisplayName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         subtitle: hasDesc
                             ? Text(
                                 product.description!.trim(),
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                               )
                             : null,
                         trailing: Row(

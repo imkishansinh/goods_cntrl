@@ -27,16 +27,20 @@ class ManufacturerOfferBannerCard extends StatelessWidget {
     );
 
     return Card(
-      color: colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+      margin: EdgeInsets.zero,
+      color: colorScheme.tertiaryContainer.withValues(alpha: 0.5),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         side: BorderSide(
           color: colorScheme.tertiary.withValues(alpha: 0.35),
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.all(compact ? 12 : 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 12,
+          vertical: compact ? 8 : 9,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -44,14 +48,18 @@ class ManufacturerOfferBannerCard extends StatelessWidget {
               children: [
                 Icon(
                   Icons.local_offer_outlined,
-                  size: 18,
+                  size: 15,
                   color: colorScheme.onTertiaryContainer,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Early Payment Order Discount Offers',
-                    style: theme.textTheme.titleSmall?.copyWith(
+                    activeOffers.length == 1 && activeOffers.first.minBillAmount > 0
+                        ? 'Early Pay Discount • Min ${inrFmt.format(activeOffers.first.minBillAmount)}'
+                        : 'Early Pay Discounts',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onTertiaryContainer,
                     ),
@@ -59,53 +67,46 @@ class ManufacturerOfferBannerCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             for (var i = 0; i < activeOffers.length; i++) ...[
-              if (i > 0) const Divider(height: 16),
-              if (activeOffers.length > 1 ||
-                  (activeOffers[i].manufacturerName != null &&
-                      activeOffers[i].manufacturerName!.isNotEmpty)) ...[
+              if (i > 0) const Divider(height: 12),
+              if (activeOffers.length > 1) ...[
                 Text(
-                  activeOffers[i].manufacturerName ?? 'Manufacturer',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  [
+                    activeOffers[i].manufacturerName ?? 'Manufacturer',
+                    if (activeOffers[i].minBillAmount > 0)
+                      'Min ${inrFmt.format(activeOffers[i].minBillAmount)}',
+                  ].join(' • '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
                     color: colorScheme.onTertiaryContainer,
                   ),
                 ),
                 const SizedBox(height: 4),
               ],
-              if (activeOffers[i].minBillAmount > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    'Applicable when bill exceeds ${inrFmt.format(activeOffers[i].minBillAmount)}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onTertiaryContainer,
-                    ),
-                  ),
-                ),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
+                runSpacing: 4,
                 children: [
                   for (final slab in activeOffers[i].slabs)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 8,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: colorScheme.surface.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(20),
+                        color: colorScheme.surface.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: colorScheme.tertiary.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Text(
-                        'Pay in ${slab.payWithinDays} days → ${slab.formattedDiscount} off',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        '≤${slab.payWithinDays}d • ${slab.formattedDiscount} off',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
