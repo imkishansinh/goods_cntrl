@@ -7,6 +7,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
+import '../../../core/widgets/order_status_filter_bar.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -29,7 +30,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
   final _orderRepo = getIt<OrderRepository>();
   final _navigator = getIt<ManufacturerNavigator>();
   OrderType _selectedOrderType = OrderType.distributor;
-  OrderStatus? _selectedStatus;
+  OrderStatusFilter _selectedFilter = OrderStatusFilter.defaultFilter;
   List<OrderModel> _orders = const [];
   int _page = 0;
   bool _hasMore = false;
@@ -126,7 +127,7 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
       final nextPage = reset ? 0 : _page + 1;
       final res = await _orderRepo.getOrdersForManufacturer(
         business.id,
-        status: _selectedStatus,
+        statuses: _selectedFilter.statuses,
         orderType: _selectedOrderType,
         page: nextPage,
       );
@@ -217,38 +218,17 @@ class _ManufacturerOrdersTabState extends State<ManufacturerOrdersTab> {
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _selectedStatus == null,
-                  onSelected: (_) {
-                    setState(() => _selectedStatus = null);
-                    _load(reset: true);
-                  },
-                ),
-                const SizedBox(width: 8),
-                ...OrderStatus.values.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(s.label),
-                      selected: _selectedStatus == s,
-                      onSelected: (_) {
-                        setState(() => _selectedStatus = s);
-                        _load(reset: true);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          OrderStatusFilterBar(
+            selected: _selectedFilter,
+            onSelected: (filter) {
+              setState(() => _selectedFilter = filter);
+              _load(reset: true);
+            },
           ),
+          if (_loading && _orders.isNotEmpty)
+            const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: _loading
+            child: (_loading && _orders.isEmpty)
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                     ? EmptyStateView(

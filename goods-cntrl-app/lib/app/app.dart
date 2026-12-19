@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -101,6 +102,28 @@ class _GoodsCntrlAppState extends State<GoodsCntrlApp> {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           routerConfig: _router,
+          builder: (context, child) {
+            if (child == null) return const SizedBox.shrink();
+            final surface = Theme.of(context).colorScheme.surface;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.dark,
+                systemNavigationBarColor: surface,
+                systemNavigationBarIconBrightness: Brightness.dark,
+              ),
+              child: ColoredBox(
+                color: surface,
+                child: SafeArea(
+                  top: false,
+                  left: false,
+                  right: false,
+                  bottom: true,
+                  child: child,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

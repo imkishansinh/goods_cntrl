@@ -15,7 +15,6 @@ import '../../../data/repositories/business_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
 import '../../auth/bloc/auth_bloc.dart';
-import '../launcher/manufacturer_config_launcher.dart';
 import '../navigation/manufacturer_navigator.dart';
 
 class ManufacturerNetworkTab extends StatefulWidget {
@@ -146,12 +145,6 @@ class _ManufacturerNetworkTabState extends State<ManufacturerNetworkTab> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Business Configuration',
-            icon: const Icon(Icons.tune_outlined),
-            onPressed: () =>
-                getIt<ManufacturerConfigLauncher>().launch(context),
-          ),
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),

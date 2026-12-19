@@ -10,6 +10,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
+import '../../../data/repositories/business_repository.dart';
 import '../../../data/repositories/product_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/product.dart';
@@ -28,11 +29,13 @@ class CarpenterCatalogTab extends StatefulWidget {
 
 class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
   final _productRepo = getIt<ProductRepository>();
+  final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<CarpenterNavigator>();
   final _searchCtrl = TextEditingController();
   Timer? _debounce;
 
   List<Product> _products = const [];
+  int _connectedManufacturerCount = 0;
   String _query = '';
   int _page = 0;
   bool _hasMore = false;
@@ -43,7 +46,20 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
   @override
   void initState() {
     super.initState();
+    _loadConnectedManufacturerCount();
     _load(reset: true);
+  }
+
+  Future<void> _loadConnectedManufacturerCount() async {
+    try {
+      final partners = await _businessRepo.getCarpenterOrderPartners();
+      final mfgCount = partners.expand((p) => p.manufacturerIds).toSet().length;
+      if (mounted && mfgCount != _connectedManufacturerCount) {
+        setState(() => _connectedManufacturerCount = mfgCount);
+      }
+    } catch (_) {
+      // Fallback to distinct manufacturerBusinessIds in loaded products.
+    }
   }
 
   @override
@@ -135,6 +151,7 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: const ProfileAvatarButton(),
@@ -205,8 +222,16 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                               'Products from your connected Dealers, Distributors & Manufacturers appear here.',
                         ),
                         itemBuilder: (context, product, _) {
+                          final showManufacturerName =
+                              _connectedManufacturerCount > 1 ||
+                                  _products
+                                          .map((p) => p.manufacturerBusinessId)
+                                          .toSet()
+                                          .length >
+                                      1;
                           final subtitleParts = [
-                            if (product.manufacturerName != null &&
+                            if (showManufacturerName &&
+                                product.manufacturerName != null &&
                                 product.manufacturerName!.trim().isNotEmpty)
                               product.manufacturerName!.trim(),
                             if (product.description != null &&
@@ -218,7 +243,9 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                               onTap: () => _openProductDetail(product),
                               title: Text(
                                 product.formattedDisplayName,
-                                style: const TextStyle(
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -226,17 +253,22 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                                   ? null
                                   : Text(
                                       subtitleParts.join(' • '),
-                                      maxLines: 2,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
                                     ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (product.hasPdfUrl)
                                     IconButton(
+                                      visualDensity: VisualDensity.compact,
                                       tooltip: 'Open PDF Reference',
                                       icon: const Icon(
                                         Icons.picture_as_pdf_outlined,
+                                        size: 20,
                                       ),
                                       onPressed: () => launchExternalUrl(
                                         context,
@@ -244,6 +276,12 @@ class _CarpenterCatalogTabState extends State<CarpenterCatalogTab> {
                                       ),
                                     ),
                                   FilledButton.tonal(
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(56, 36),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
                                     onPressed: () => _startOrder(product),
                                     child: const Text('Order'),
                                   ),

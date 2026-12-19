@@ -7,6 +7,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
+import '../../../core/widgets/order_status_filter_bar.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -33,9 +34,10 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
   final _navigator = getIt<DistributorNavigator>();
 
   OrderType _selectedOrderType = OrderType.carpenter;
-  OrderStatus? _selectedStatus;
+  OrderStatusFilter _selectedFilter = OrderStatusFilter.defaultFilter;
   List<OrderModel> _orders = const [];
   int _activeManufacturerCount = 0;
+  bool _mfgCountLoaded = false;
   int _page = 0;
   bool _hasMore = false;
   bool _loading = true;
@@ -76,13 +78,17 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
       final nextPage = reset ? 0 : _page + 1;
       final orderFuture = _orderRepo.getOrdersForDistributor(
         business.id,
-        status: _selectedStatus,
+        statuses: _selectedFilter.statuses,
         orderType: _selectedOrderType,
         page: nextPage,
       );
-      final countFuture = reset
+      final countFuture = (reset && !_mfgCountLoaded)
           ? _businessRepo
               .getActiveManufacturerCountForDistributor(business.id)
+              .then((count) {
+                _mfgCountLoaded = true;
+                return count;
+              })
               .catchError((_) => _activeManufacturerCount)
           : Future<int>.value(_activeManufacturerCount);
 
@@ -150,7 +156,6 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Order ${order.orderNumber} marked ${newStatus.label}')),
         );
-        _load(reset: true);
       }
     } on AppFailure catch (e) {
       if (mounted) {
@@ -254,38 +259,17 @@ class _DistributorOrdersTabState extends State<DistributorOrdersTab> {
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _selectedStatus == null,
-                  onSelected: (_) {
-                    setState(() => _selectedStatus = null);
-                    _load(reset: true);
-                  },
-                ),
-                const SizedBox(width: 8),
-                ...OrderStatus.values.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(s.label),
-                      selected: _selectedStatus == s,
-                      onSelected: (_) {
-                        setState(() => _selectedStatus = s);
-                        _load(reset: true);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          OrderStatusFilterBar(
+            selected: _selectedFilter,
+            onSelected: (filter) {
+              setState(() => _selectedFilter = filter);
+              _load(reset: true);
+            },
           ),
+          if (_loading && _orders.isNotEmpty)
+            const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: _loading
+            child: (_loading && _orders.isEmpty)
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                     ? EmptyStateView(

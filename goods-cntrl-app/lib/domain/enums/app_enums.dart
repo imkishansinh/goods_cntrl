@@ -142,6 +142,34 @@ enum OrderType {
       );
 }
 
+/// Shared status filter chip mapping used across all Orders tabs
+/// (Manufacturer, Distributor, Dealer, Carpenter).
+/// Update labels or status groupings here to change them everywhere.
+enum OrderStatusFilter {
+  active(
+    'Active',
+    [OrderStatus.ordered, OrderStatus.pending, OrderStatus.accepted],
+  ),
+  pending(
+    'Pending',
+    [OrderStatus.ordered, OrderStatus.pending],
+  ),
+  completed(
+    'Completed',
+    [OrderStatus.completed],
+  ),
+  rejected(
+    'Rejected',
+    [OrderStatus.rejected],
+  );
+
+  const OrderStatusFilter(this.label, this.statuses);
+  final String label;
+  final List<OrderStatus> statuses;
+
+  static const OrderStatusFilter defaultFilter = OrderStatusFilter.active;
+}
+
 enum PaymentStatus {
   notApplicable('NOT_APPLICABLE', 'N/A'),
   pending('PENDING', 'Payment Pending'),

@@ -26,6 +26,7 @@ import '../../features/dealer/navigation/dealer_navigator.dart';
 import '../../features/distributor/launcher/distributor_order_launcher.dart';
 import '../../features/distributor/navigation/distributor_navigator.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
+import '../../features/manufacturer/launcher/carpenter_history_launchers.dart';
 import '../../features/manufacturer/launcher/manufacturer_config_launcher.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
@@ -102,6 +103,12 @@ void setupDependencies() {
   getIt.registerLazySingleton<NetworkMemberDetailLauncher>(
     NetworkMemberDetailLauncher.new,
   );
+  getIt.registerLazySingleton<CarpenterOrdersHistoryLauncher>(
+    CarpenterOrdersHistoryLauncher.new,
+  );
+  getIt.registerLazySingleton<CarpenterRewardsHistoryLauncher>(
+    CarpenterRewardsHistoryLauncher.new,
+  );
   getIt.registerLazySingleton<DistributorOrderLauncher>(
     DistributorOrderLauncher.new,
   );
@@ -127,6 +134,8 @@ void setupDependencies() {
       getIt<UserEditorLauncher>(),
       getIt<NetworkMemberDetailLauncher>(),
       getIt<OrderDetailLauncher>(),
+      getIt<CarpenterOrdersHistoryLauncher>(),
+      getIt<CarpenterRewardsHistoryLauncher>(),
     ),
   );
   getIt.registerLazySingleton<DistributorNavigator>(

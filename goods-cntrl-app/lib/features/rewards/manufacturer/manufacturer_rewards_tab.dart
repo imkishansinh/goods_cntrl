@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,7 +25,7 @@ import '../../auth/bloc/auth_bloc.dart';
 import '../../manufacturer/navigation/manufacturer_navigator.dart';
 import 'reward_lot_detail_page.dart';
 
-enum _MfgRewardSection { requests, lots, investigate, config }
+enum _MfgRewardSection { requests, lots, investigate }
 
 class ManufacturerRewardsTab extends StatefulWidget {
   const ManufacturerRewardsTab({super.key});
@@ -44,8 +46,8 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
   // Requests state
   List<RewardClaim> _claims = const [];
   List<RewardRedemption> _redemptions = const [];
-  List<NetworkMemberItem> _carpenters = const [];
   String? _selectedCarpenterId;
+  String? _selectedCarpenterName;
   RewardClaimStatus? _claimStatusFilter;
   int _reqPage = 0;
   bool _reqHasMore = false;
@@ -68,38 +70,18 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
   bool _lookupSearched = false;
   String? _lookupError;
 
-  // Config state
-  final _minRedeemCtrl = TextEditingController();
-  final _maxRedeemCtrl = TextEditingController();
-  final _rupeesPerPointCtrl = TextEditingController();
-  bool _configEnabled = false;
-  bool _savingConfig = false;
   List<Product> _products = const [];
 
   @override
   void initState() {
     super.initState();
-    _syncConfigFromAuth();
     _loadInitial();
   }
 
   @override
   void dispose() {
     _qrLookupCtrl.dispose();
-    _minRedeemCtrl.dispose();
-    _maxRedeemCtrl.dispose();
-    _rupeesPerPointCtrl.dispose();
     super.dispose();
-  }
-
-  void _syncConfigFromAuth() {
-    final cfg = context.read<AuthBloc>().state.rewardProgramConfig;
-    if (cfg != null) {
-      _configEnabled = cfg.isEnabled;
-      _minRedeemCtrl.text = cfg.minRedeemPoints.toString();
-      _maxRedeemCtrl.text = cfg.maxRedeemPoints.toString();
-      _rupeesPerPointCtrl.text = cfg.rupeesPerPoint.toString();
-    }
   }
 
   Future<void> _loadInitial() async {
@@ -108,28 +90,17 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
     await Future.wait([
       _loadRequests(reset: true),
       _loadLots(reset: true),
-      _loadSupportingData(business.id),
+      _loadProducts(business.id),
     ]);
   }
 
-  Future<void> _loadSupportingData(String businessId) async {
+  Future<void> _loadProducts(String businessId) async {
     try {
-      final results = await Future.wait([
-        _productRepo.getProducts(manufacturerBusinessId: businessId),
-        _businessRepo.getNetworkMembersForManufacturer(
-          manufacturerBusinessId: businessId,
-          includeDistributors: false,
-          includeDealers: false,
-          includeCarpenters: true,
-          pageSize: 100,
-        ),
-      ]);
+      final products = await _productRepo.getProducts(
+        manufacturerBusinessId: businessId,
+      );
       if (mounted) {
-        setState(() {
-          _products = results[0] as List<Product>;
-          _carpenters =
-              (results[1] as dynamic).items as List<NetworkMemberItem>;
-        });
+        setState(() => _products = products);
       }
     } catch (_) {}
   }
@@ -229,54 +200,6 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
           _lotsLoadingMore = false;
         });
       }
-    }
-  }
-
-  Future<void> _saveConfig() async {
-    final business = context.read<AuthBloc>().state.primaryBusiness;
-    if (business == null) return;
-    final minPts = int.tryParse(_minRedeemCtrl.text.trim());
-    final maxPts = int.tryParse(_maxRedeemCtrl.text.trim());
-    final rate = double.tryParse(_rupeesPerPointCtrl.text.trim());
-
-    if (minPts == null || minPts < 1 || maxPts == null || maxPts < minPts) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Max redeemable points must be >= min (>= 1).'),
-        ),
-      );
-      return;
-    }
-    if (rate == null || rate <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rupees per point must be > 0.')),
-      );
-      return;
-    }
-
-    setState(() => _savingConfig = true);
-    try {
-      final updated = await _rewardRepo.updateManufacturerConfig(
-        businessId: business.id,
-        isEnabled: _configEnabled,
-        minRedeemPoints: minPts,
-        maxRedeemPoints: maxPts,
-        rupeesPerPoint: rate,
-      );
-      if (mounted) {
-        context.read<AuthBloc>().add(AppAuthRewardConfigUpdated(updated));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reward configuration saved.')),
-        );
-      }
-    } on AppFailure catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _savingConfig = false);
     }
   }
 
@@ -665,10 +588,6 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                     value: _MfgRewardSection.investigate,
                     label: Text('Lookup'),
                   ),
-                  ButtonSegment(
-                    value: _MfgRewardSection.config,
-                    label: Text('Config'),
-                  ),
                 ],
                 selected: {_section},
                 onSelectionChanged: (sel) =>
@@ -681,12 +600,33 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
               _MfgRewardSection.requests => _buildRequestsView(),
               _MfgRewardSection.lots => _buildLotsView(business),
               _MfgRewardSection.investigate => _buildInvestigateView(business),
-              _MfgRewardSection.config => _buildConfigView(business),
             },
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _openCarpenterFilterSheet() async {
+    final business = context.read<AuthBloc>().state.primaryBusiness;
+    if (business == null) return;
+
+    final result = await showModalBottomSheet<_CarpenterFilterSelection>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _CarpenterFilterSheet(
+        businessId: business.id,
+        businessRepo: _businessRepo,
+        selectedCarpenterId: _selectedCarpenterId,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _selectedCarpenterId = result.carpenterId;
+      _selectedCarpenterName = result.carpenterName;
+    });
+    _loadRequests(reset: true);
   }
 
   Widget _buildRequestsView() {
@@ -714,27 +654,29 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
                 },
               ),
               const Spacer(),
-              if (_carpenters.isNotEmpty)
-                DropdownButton<String?>(
-                  value: _selectedCarpenterId,
-                  hint: const Text('All Carpenters'),
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('All Carpenters'),
+              if (_selectedCarpenterId != null)
+                Flexible(
+                  child: InputChip(
+                    avatar: const Icon(Icons.person_outline, size: 16),
+                    label: Text(
+                      _selectedCarpenterName ?? 'Carpenter',
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    ..._carpenters.map(
-                      (c) => DropdownMenuItem<String?>(
-                        value: c.profile.id,
-                        child: Text(c.profile.fullName),
-                      ),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    setState(() => _selectedCarpenterId = val);
-                    _loadRequests(reset: true);
-                  },
+                    onPressed: _openCarpenterFilterSheet,
+                    onDeleted: () {
+                      setState(() {
+                        _selectedCarpenterId = null;
+                        _selectedCarpenterName = null;
+                      });
+                      _loadRequests(reset: true);
+                    },
+                  ),
+                )
+              else
+                ActionChip(
+                  avatar: const Icon(Icons.person_search_outlined, size: 16),
+                  label: const Text('Carpenter'),
+                  onPressed: _openCarpenterFilterSheet,
                 ),
             ],
           ),
@@ -1218,117 +1160,211 @@ class _ManufacturerRewardsTabState extends State<ManufacturerRewardsTab> {
       ],
     );
   }
+}
 
-  Widget _buildConfigView(Business? business) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Enable Reward Program',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text(
-                    'Allow carpenters to scan your QR codes and earn points.',
-                  ),
-                  value: _configEnabled,
-                  onChanged: (v) => setState(() => _configEnabled = v),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _minRedeemCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Min Redeem Points',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _maxRedeemCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Max Redeem / Request',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _rupeesPerPointCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Rupees per 1 Point (₹)',
-                    helperText: 'Example: 1.0 = ₹1 per point, 0.5 = ₹0.50/pt',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _savingConfig ? null : _saveConfig,
-                    child: Text(_savingConfig ? 'Saving...' : 'Save Settings'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Product Reward Points',
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+class _CarpenterFilterSelection {
+  const _CarpenterFilterSelection({this.carpenterId, this.carpenterName});
+
+  final String? carpenterId;
+  final String? carpenterName;
+}
+
+class _CarpenterFilterSheet extends StatefulWidget {
+  const _CarpenterFilterSheet({
+    required this.businessId,
+    required this.businessRepo,
+    required this.selectedCarpenterId,
+  });
+
+  final String businessId;
+  final BusinessRepository businessRepo;
+  final String? selectedCarpenterId;
+
+  @override
+  State<_CarpenterFilterSheet> createState() => _CarpenterFilterSheetState();
+}
+
+class _CarpenterFilterSheetState extends State<_CarpenterFilterSheet> {
+  final _searchCtrl = TextEditingController();
+  Timer? _debounce;
+
+  List<NetworkMemberItem> _results = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _search(value.trim());
+    });
+  }
+
+  Future<void> _search(String query) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await widget.businessRepo.getNetworkMembersForManufacturer(
+        manufacturerBusinessId: widget.businessId,
+        includeDistributors: false,
+        includeDealers: false,
+        includeCarpenters: true,
+        searchQuery: query.isEmpty ? null : query,
+        page: 0,
+        pageSize: 25,
+      );
+      if (mounted) {
+        setState(() => _results = page.items);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 16),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.6,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Filter by Carpenter',
+              style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
-        ),
-        const SizedBox(height: 8),
-        ..._products.map(
-          (p) => Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              title: Text(p.formattedDisplayName),
-              subtitle: Text(
-                p.rewardPoints > 0
-                    ? '${p.rewardPoints} pts per scan'
-                    : 'No reward points set',
-              ),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: business == null
-                  ? null
-                  : () async {
-                      final res = await _navigator.openProductEditor(
-                        context,
-                        manufacturerBusinessId: business.id,
-                        existingProduct: p,
-                      );
-                      if (res?.saved == true && mounted) {
-                        _loadSupportingData(business.id);
-                      }
-                    },
             ),
-          ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Search carpenter name or mobile...',
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                suffixIcon: _searchCtrl.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {});
+                          _search('');
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (v) {
+                setState(() {});
+                _onQueryChanged(v);
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: const CircleAvatar(
+                radius: 16,
+                child: Icon(Icons.groups_outlined, size: 18),
+              ),
+              title: const Text(
+                'All Carpenters',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: widget.selectedCarpenterId == null
+                  ? Icon(Icons.check, color: theme.colorScheme.primary)
+                  : null,
+              onTap: () => Navigator.of(context).pop(
+                const _CarpenterFilterSelection(),
+              ),
+            ),
+            const Divider(height: 8),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? Center(
+                          child: Text(
+                            _error!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        )
+                      : _results.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No matching carpenters found.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: _results.length,
+                              itemBuilder: (context, index) {
+                                final item = _results[index];
+                                final user = item.profile;
+                                final isSelected =
+                                    user.id == widget.selectedCarpenterId;
+                                return ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  leading: UserAvatar(
+                                    name: user.fullName,
+                                    photoUrl: user.photoUrl,
+                                    radius: 16,
+                                  ),
+                                  title: Text(
+                                    user.fullName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: user.mobile.isNotEmpty
+                                      ? Text(user.mobile)
+                                      : null,
+                                  trailing: isSelected
+                                      ? Icon(
+                                          Icons.check,
+                                          color: theme.colorScheme.primary,
+                                        )
+                                      : null,
+                                  onTap: () => Navigator.of(context).pop(
+                                    _CarpenterFilterSelection(
+                                      carpenterId: user.id,
+                                      carpenterName: user.fullName,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

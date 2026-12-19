@@ -402,6 +402,8 @@ class CarpenterRewardBalance extends Equatable {
   double? get availableRupees => config?.pointsToRupees(availablePoints);
   double? get lifetimeEarnedRupees =>
       config?.pointsToRupees(lifetimeEarnedPoints);
+  double? get lifetimeRedeemedRupees =>
+      config?.pointsToRupees(lifetimeRedeemedPoints);
 
   bool get canRedeem =>
       config != null &&

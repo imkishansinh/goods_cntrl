@@ -30,10 +30,13 @@ import '../../features/distributor/view/distributor_payments_tab.dart';
 import '../../features/distributor/view/distributor_products_tab.dart';
 import '../../features/kyc/launcher/kyc_launcher.dart';
 import '../../features/kyc/view/kyc_upload_page.dart';
+import '../../features/manufacturer/launcher/carpenter_history_launchers.dart';
 import '../../features/manufacturer/launcher/manufacturer_config_launcher.dart';
 import '../../features/manufacturer/launcher/network_member_detail_launcher.dart';
 import '../../features/manufacturer/launcher/product_editor_launcher.dart';
 import '../../features/manufacturer/launcher/user_editor_launcher.dart';
+import '../../features/manufacturer/view/carpenter_orders_history_page.dart';
+import '../../features/manufacturer/view/carpenter_rewards_history_page.dart';
 import '../../features/manufacturer/view/manufacturer_config_page.dart';
 import '../../features/manufacturer/view/manufacturer_network_tab.dart';
 import '../../features/manufacturer/view/manufacturer_orders_tab.dart';
@@ -300,6 +303,24 @@ GoRouter createAppRouter(
             : '/manufacturer/network',
         builder: (_, state) => NetworkMemberDetailPage(
           args: state.extra! as NetworkMemberDetailArgs,
+        ),
+      ),
+      GoRoute(
+        path: CarpenterOrdersHistoryLauncher.routePath,
+        redirect: (_, state) => state.extra is CarpenterOrdersHistoryArgs
+            ? null
+            : '/manufacturer/network',
+        builder: (_, state) => CarpenterOrdersHistoryPage(
+          args: state.extra! as CarpenterOrdersHistoryArgs,
+        ),
+      ),
+      GoRoute(
+        path: CarpenterRewardsHistoryLauncher.routePath,
+        redirect: (_, state) => state.extra is CarpenterRewardsHistoryArgs
+            ? null
+            : '/manufacturer/network',
+        builder: (_, state) => CarpenterRewardsHistoryPage(
+          args: state.extra! as CarpenterRewardsHistoryArgs,
         ),
       ),
       GoRoute(

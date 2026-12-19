@@ -28,50 +28,13 @@ class SupabaseOrderService {
     carpenter:profiles!orders_carpenter_user_id_fkey(first_name, last_name, mobile)
   ''';
 
-  Future<List<Map<String, dynamic>>> fetchOrdersForManufacturer(
-    String manufacturerBusinessId, {
-    OrderStatus? status,
+  Future<List<Map<String, dynamic>>> _fetchOrdersPageRpc({
+    required String role,
+    String? businessId,
     OrderType? orderType,
+    OrderStatus? status,
+    List<OrderStatus>? statuses,
     String? carpenterUserId,
-    bool pendingPaymentsOnly = false,
-    int page = 0,
-    int pageSize = 20,
-  }) async {
-    try {
-      var query = _client
-          .from('orders')
-          .select(_selectWithGuest)
-          .eq('manufacturer_business_id', manufacturerBusinessId);
-      if (orderType != null) {
-        query = query.eq('order_type', orderType.dbValue);
-      }
-      if (carpenterUserId != null && carpenterUserId.isNotEmpty) {
-        query = query.eq('carpenter_user_id', carpenterUserId);
-      }
-      if (status != null) {
-        query = query.eq('status', status.dbValue);
-      }
-      if (pendingPaymentsOnly) {
-        query = query.eq('payment_status', PaymentStatus.pending.dbValue);
-      }
-      final from = page * pageSize;
-      final to = from + pageSize;
-      final res = await query
-          .order(
-            pendingPaymentsOnly ? 'payment_due_date' : 'created_at',
-            ascending: pendingPaymentsOnly,
-          )
-          .range(from, to);
-      return List<Map<String, dynamic>>.from(res);
-    } on PostgrestException catch (e) {
-      throw AppFailure(e.message, code: e.code);
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> fetchOrdersForDistributor(
-    String distributorBusinessId, {
-    OrderStatus? status,
-    OrderType? orderType,
     bool directCarpenterOnly = false,
     bool actionableReceivablesOnly = false,
     bool pendingPaymentsOnly = false,
@@ -79,101 +42,121 @@ class SupabaseOrderService {
     int pageSize = 20,
   }) async {
     try {
-      var query = _client
-          .from('orders')
-          .select(_selectWithoutGuest)
-          .eq('distributor_business_id', distributorBusinessId);
-      if (orderType != null) {
-        query = query.eq('order_type', orderType.dbValue);
+      final res = await _client.rpc(
+        'get_orders_page',
+        params: {
+          'p_role': role,
+          'p_business_id': businessId,
+          'p_order_type': orderType?.dbValue,
+          'p_status': status?.dbValue,
+          'p_statuses': (statuses != null && statuses.isNotEmpty)
+              ? statuses.map((s) => s.dbValue).toList(growable: false)
+              : null,
+          'p_carpenter_user_id':
+              (carpenterUserId != null && carpenterUserId.isNotEmpty)
+                  ? carpenterUserId
+                  : null,
+          'p_direct_carpenter_only': directCarpenterOnly,
+          'p_actionable_receivables_only': actionableReceivablesOnly,
+          'p_pending_payments_only': pendingPaymentsOnly,
+          'p_page': page,
+          'p_page_size': pageSize,
+        },
+      );
+      if (res is List) {
+        return res
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList(growable: false);
       }
-      if (directCarpenterOnly) {
-        query = query.isFilter('dealer_business_id', null);
-      }
-      if (actionableReceivablesOnly) {
-        // Direct carpenter orders (dealer_business_id IS NULL) OR Dealer orders (ORD-DL-)
-        query = query.or(
-          'and(order_type.eq.CARPENTER,dealer_business_id.is.null),order_type.eq.DEALER',
-        );
-      }
-      if (status != null) {
-        query = query.eq('status', status.dbValue);
-      }
-      if (pendingPaymentsOnly) {
-        query = query.eq('payment_status', PaymentStatus.pending.dbValue);
-      }
-      final from = page * pageSize;
-      final to = from + pageSize;
-      final res = await query
-          .order(
-            pendingPaymentsOnly ? 'payment_due_date' : 'created_at',
-            ascending: pendingPaymentsOnly,
-          )
-          .range(from, to);
-      return List<Map<String, dynamic>>.from(res);
+      return const [];
     } on PostgrestException catch (e) {
       throw AppFailure(e.message, code: e.code);
     }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrdersForManufacturer(
+    String manufacturerBusinessId, {
+    OrderStatus? status,
+    List<OrderStatus>? statuses,
+    OrderType? orderType,
+    String? carpenterUserId,
+    bool pendingPaymentsOnly = false,
+    int page = 0,
+    int pageSize = 20,
+  }) {
+    return _fetchOrdersPageRpc(
+      role: 'MANUFACTURER',
+      businessId: manufacturerBusinessId,
+      orderType: orderType,
+      status: status,
+      statuses: statuses,
+      carpenterUserId: carpenterUserId,
+      pendingPaymentsOnly: pendingPaymentsOnly,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrdersForDistributor(
+    String distributorBusinessId, {
+    OrderStatus? status,
+    List<OrderStatus>? statuses,
+    OrderType? orderType,
+    bool directCarpenterOnly = false,
+    bool actionableReceivablesOnly = false,
+    bool pendingPaymentsOnly = false,
+    int page = 0,
+    int pageSize = 20,
+  }) {
+    return _fetchOrdersPageRpc(
+      role: 'DISTRIBUTOR',
+      businessId: distributorBusinessId,
+      orderType: orderType,
+      status: status,
+      statuses: statuses,
+      directCarpenterOnly: directCarpenterOnly,
+      actionableReceivablesOnly: actionableReceivablesOnly,
+      pendingPaymentsOnly: pendingPaymentsOnly,
+      page: page,
+      pageSize: pageSize,
+    );
   }
 
   Future<List<Map<String, dynamic>>> fetchOrdersForDealer(
     String dealerBusinessId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     OrderType? orderType,
     bool pendingPaymentsOnly = false,
     int page = 0,
     int pageSize = 20,
-  }) async {
-    try {
-      var query = _client
-          .from('orders')
-          .select(_selectWithoutGuest)
-          .eq('dealer_business_id', dealerBusinessId);
-      if (orderType != null) {
-        query = query.eq('order_type', orderType.dbValue);
-      }
-      if (status != null) {
-        query = query.eq('status', status.dbValue);
-      }
-      if (pendingPaymentsOnly) {
-        query = query.eq('payment_status', PaymentStatus.pending.dbValue);
-      }
-      final from = page * pageSize;
-      final to = from + pageSize;
-      final res = await query
-          .order(
-            pendingPaymentsOnly ? 'payment_due_date' : 'created_at',
-            ascending: pendingPaymentsOnly,
-          )
-          .range(from, to);
-      return List<Map<String, dynamic>>.from(res);
-    } on PostgrestException catch (e) {
-      throw AppFailure(e.message, code: e.code);
-    }
+  }) {
+    return _fetchOrdersPageRpc(
+      role: 'DEALER',
+      businessId: dealerBusinessId,
+      orderType: orderType,
+      status: status,
+      statuses: statuses,
+      pendingPaymentsOnly: pendingPaymentsOnly,
+      page: page,
+      pageSize: pageSize,
+    );
   }
 
   Future<List<Map<String, dynamic>>> fetchOrdersForCarpenter(
     String carpenterUserId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     int page = 0,
     int pageSize = 20,
-  }) async {
-    try {
-      var query = _client
-          .from('orders')
-          .select(_selectWithGuest)
-          .eq('carpenter_user_id', carpenterUserId);
-      if (status != null) {
-        query = query.eq('status', status.dbValue);
-      }
-      final from = page * pageSize;
-      final to = from + pageSize;
-      final res = await query
-          .order('created_at', ascending: false)
-          .range(from, to);
-      return List<Map<String, dynamic>>.from(res);
-    } on PostgrestException catch (e) {
-      throw AppFailure(e.message, code: e.code);
-    }
+  }) {
+    return _fetchOrdersPageRpc(
+      role: 'CARPENTER',
+      status: status,
+      statuses: statuses,
+      page: page,
+      pageSize: pageSize,
+    );
   }
 
   Future<Map<String, dynamic>?> fetchOrderById(

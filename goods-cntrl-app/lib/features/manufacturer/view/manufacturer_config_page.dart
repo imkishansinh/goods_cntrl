@@ -6,10 +6,13 @@ import '../../../app/di/injection.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/widgets/manufacturer_offer_banner_card.dart';
 import '../../../data/repositories/business_repository.dart';
+import '../../../data/repositories/product_repository.dart';
 import '../../../data/repositories/reward_repository.dart';
 import '../../../domain/enums/app_enums.dart';
 import '../../../domain/models/business.dart';
+import '../../../domain/models/product.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../navigation/manufacturer_navigator.dart';
 
 class _EditableSlab {
   _EditableSlab({required int days, required double discount})
@@ -38,7 +41,9 @@ class ManufacturerConfigPage extends StatefulWidget {
 
 class _ManufacturerConfigPageState extends State<ManufacturerConfigPage> {
   final _businessRepo = getIt<BusinessRepository>();
+  final _productRepo = getIt<ProductRepository>();
   final _rewardRepo = getIt<RewardRepository>();
+  final _navigator = getIt<ManufacturerNavigator>();
 
   bool _updatingKyc = false;
 
@@ -55,6 +60,11 @@ class _ManufacturerConfigPageState extends State<ManufacturerConfigPage> {
   final _rupeesPerPointCtrl = TextEditingController();
   bool _rewardEnabled = false;
   bool _savingReward = false;
+
+  // Lazy-loaded product reward points list
+  List<Product> _products = const [];
+  bool _productsLoaded = false;
+  bool _loadingProducts = false;
 
   @override
   void initState() {
@@ -315,6 +325,29 @@ class _ManufacturerConfigPageState extends State<ManufacturerConfigPage> {
       }
     } finally {
       if (mounted) setState(() => _savingReward = false);
+    }
+  }
+
+  Future<void> _loadProductsForRewardPoints(
+    String businessId, {
+    bool force = false,
+  }) async {
+    if (_loadingProducts || (_productsLoaded && !force)) return;
+    setState(() => _loadingProducts = true);
+    try {
+      final items = await _productRepo.getProducts(
+        manufacturerBusinessId: businessId,
+      );
+      if (mounted) {
+        setState(() {
+          _products = items;
+          _productsLoaded = true;
+        });
+      }
+    } catch (_) {
+      // Keep existing state
+    } finally {
+      if (mounted) setState(() => _loadingProducts = false);
     }
   }
 
@@ -686,6 +719,78 @@ class _ManufacturerConfigPageState extends State<ManufacturerConfigPage> {
                               ? 'Saving...'
                               : 'Save Reward Settings',
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    Theme(
+                      data: theme.copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(
+                          'Product Reward Points',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Review or update default scan points per product',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        onExpansionChanged: (expanded) {
+                          if (expanded) {
+                            _loadProductsForRewardPoints(business.id);
+                          }
+                        },
+                        children: [
+                          if (_loadingProducts)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Center(child: CircularProgressIndicator()),
+                            )
+                          else if (_products.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'No products added yet.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          else
+                            ..._products.map(
+                              (p) => ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(p.formattedDisplayName),
+                                subtitle: Text(
+                                  p.rewardPoints > 0
+                                      ? '${p.rewardPoints} pts per scan'
+                                      : 'No reward points set',
+                                ),
+                                trailing: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 18,
+                                ),
+                                onTap: () async {
+                                  final res = await _navigator.openProductEditor(
+                                    context,
+                                    manufacturerBusinessId: business.id,
+                                    existingProduct: p,
+                                  );
+                                  if (res?.saved == true && mounted) {
+                                    _loadProductsForRewardPoints(
+                                      business.id,
+                                      force: true,
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],

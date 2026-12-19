@@ -55,27 +55,27 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   bool _loadingKyc = true;
   bool _reviewingKyc = false;
   bool _showFullAadhaar = false;
+  bool _showKycDocuments = false;
+  bool _loadingKycDocuments = false;
   String? _frontSignedUrl;
   String? _backSignedUrl;
   String? _pdfSignedUrl;
 
-  // Carpenter 360°: Rewards summary, Orders, Claims & Redemptions
+  // Carpenter 360°: Rewards summary, Orders (last 4 preview), Claims & Redemptions (last 4 preview)
+  static const int _previewLimit = 4;
+
   CarpenterManufacturerRewardSummary? _rewardSummary;
   bool _loadingRewardSummary = false;
 
   List<OrderModel> _carpenterOrders = const [];
-  int _ordersPage = 0;
   bool _ordersHasMore = false;
   bool _loadingOrders = false;
-  bool _loadingMoreOrders = false;
 
   bool _showRedemptions = false;
   List<RewardClaim> _carpenterClaims = const [];
   List<RewardRedemption> _carpenterRedemptions = const [];
-  int _rewardsPage = 0;
   bool _rewardsHasMore = false;
   bool _loadingRewardRequests = false;
-  bool _loadingMoreRewardRequests = false;
 
   @override
   void initState() {
@@ -118,8 +118,8 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
   Future<void> _loadCarpenter360Data() async {
     await Future.wait([
       _loadCarpenterRewardSummary(),
-      _loadCarpenterOrders(reset: true),
-      _loadCarpenterRewardRequests(reset: true),
+      _loadCarpenterOrders(),
+      _loadCarpenterRewardRequests(),
     ]);
   }
 
@@ -140,77 +140,48 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
     }
   }
 
-  Future<void> _loadCarpenterOrders({required bool reset}) async {
+  Future<void> _loadCarpenterOrders() async {
     final mfg = context.read<AuthBloc>().state.primaryBusiness;
     if (mfg == null || !_member.isCarpenter) return;
 
-    if (reset) {
-      setState(() {
-        _loadingOrders = true;
-        _ordersPage = 0;
-      });
-    } else {
-      if (_loadingMoreOrders || !_ordersHasMore) return;
-      setState(() => _loadingMoreOrders = true);
-    }
-
+    setState(() => _loadingOrders = true);
     try {
-      final nextPage = reset ? 0 : _ordersPage + 1;
       final res = await _orderRepo.getOrdersForManufacturer(
         mfg.id,
         orderType: OrderType.carpenter,
         carpenterUserId: _member.profile.id,
-        page: nextPage,
-        pageSize: 10,
+        page: 0,
+        pageSize: _previewLimit,
       );
       if (mounted) {
         setState(() {
-          _carpenterOrders =
-              reset ? res.items : [..._carpenterOrders, ...res.items];
-          _ordersPage = nextPage;
+          _carpenterOrders = res.items;
           _ordersHasMore = res.hasMore;
         });
       }
     } catch (_) {
       // Keep existing state
     } finally {
-      if (mounted) {
-        setState(() {
-          _loadingOrders = false;
-          _loadingMoreOrders = false;
-        });
-      }
+      if (mounted) setState(() => _loadingOrders = false);
     }
   }
 
-  Future<void> _loadCarpenterRewardRequests({required bool reset}) async {
+  Future<void> _loadCarpenterRewardRequests() async {
     final mfg = context.read<AuthBloc>().state.primaryBusiness;
     if (mfg == null || !_member.isCarpenter) return;
 
-    if (reset) {
-      setState(() {
-        _loadingRewardRequests = true;
-        _rewardsPage = 0;
-      });
-    } else {
-      if (_loadingMoreRewardRequests || !_rewardsHasMore) return;
-      setState(() => _loadingMoreRewardRequests = true);
-    }
-
+    setState(() => _loadingRewardRequests = true);
     try {
-      final nextPage = reset ? 0 : _rewardsPage + 1;
       if (_showRedemptions) {
         final res = await _rewardRepo.getManufacturerRedemptionsPage(
           businessId: mfg.id,
           carpenterUserId: _member.profile.id,
-          page: nextPage,
-          pageSize: 10,
+          page: 0,
+          pageSize: _previewLimit,
         );
         if (mounted) {
           setState(() {
-            _carpenterRedemptions =
-                reset ? res.items : [..._carpenterRedemptions, ...res.items];
-            _rewardsPage = nextPage;
+            _carpenterRedemptions = res.items;
             _rewardsHasMore = res.hasMore;
           });
         }
@@ -218,14 +189,12 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
         final res = await _rewardRepo.getManufacturerClaimsPage(
           businessId: mfg.id,
           carpenterUserId: _member.profile.id,
-          page: nextPage,
-          pageSize: 10,
+          page: 0,
+          pageSize: _previewLimit,
         );
         if (mounted) {
           setState(() {
-            _carpenterClaims =
-                reset ? res.items : [..._carpenterClaims, ...res.items];
-            _rewardsPage = nextPage;
+            _carpenterClaims = res.items;
             _rewardsHasMore = res.hasMore;
           });
         }
@@ -233,12 +202,33 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
     } catch (_) {
       // Ignore if reward program unavailable
     } finally {
-      if (mounted) {
-        setState(() {
-          _loadingRewardRequests = false;
-          _loadingMoreRewardRequests = false;
-        });
-      }
+      if (mounted) setState(() => _loadingRewardRequests = false);
+    }
+  }
+
+  Future<void> _openAllCarpenterOrders() async {
+    final mfg = context.read<AuthBloc>().state.primaryBusiness;
+    if (mfg == null) return;
+    await _navigator.openCarpenterOrdersHistory(
+      context,
+      manufacturerBusinessId: mfg.id,
+      carpenterUserId: _member.profile.id,
+      carpenterName: _member.profile.fullName,
+    );
+  }
+
+  Future<void> _openAllCarpenterRewards() async {
+    final mfg = context.read<AuthBloc>().state.primaryBusiness;
+    if (mfg == null) return;
+    final res = await _navigator.openCarpenterRewardsHistory(
+      context,
+      manufacturerBusinessId: mfg.id,
+      carpenterUserId: _member.profile.id,
+      carpenterName: _member.profile.fullName,
+      initialShowRedemptions: _showRedemptions,
+    );
+    if (res?.changed == true && mounted) {
+      await _loadCarpenter360Data();
     }
   }
 
@@ -246,38 +236,94 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
     setState(() => _loadingKyc = true);
     try {
       final kyc = await _kycRepo.getUserKyc(_member.profile.id);
-      String? frontUrl;
-      String? backUrl;
-      String? pdfUrl;
-      if (kyc != null) {
-        if (kyc.frontStoragePath != null) {
-          frontUrl = await _kycRepo.createSignedDocumentUrl(
-            kyc.frontStoragePath!,
-          );
-        }
-        if (kyc.backStoragePath != null) {
-          backUrl = await _kycRepo.createSignedDocumentUrl(
-            kyc.backStoragePath!,
-          );
-        }
-        if (kyc.pdfStoragePath != null) {
-          pdfUrl = await _kycRepo.createSignedDocumentUrl(
-            kyc.pdfStoragePath!,
-          );
-        }
-      }
       if (mounted) {
         setState(() {
           _kyc = kyc;
-          _frontSignedUrl = frontUrl;
-          _backSignedUrl = backUrl;
-          _pdfSignedUrl = pdfUrl;
+          _showKycDocuments = false;
+          _frontSignedUrl = null;
+          _backSignedUrl = null;
+          _pdfSignedUrl = null;
         });
       }
     } catch (_) {
       // Keep null KYC if fetch fails
     } finally {
       if (mounted) setState(() => _loadingKyc = false);
+    }
+  }
+
+  Future<void> _toggleKycDocuments() async {
+    final kyc = _kyc;
+    if (kyc == null) return;
+
+    if (_showKycDocuments) {
+      setState(() => _showKycDocuments = false);
+      return;
+    }
+
+    // For PDF documents, lazily sign and open directly.
+    if (kyc.documentType != KycDocumentType.aadhaarImage) {
+      if (_pdfSignedUrl != null) {
+        await launchExternalUrl(context, _pdfSignedUrl!);
+        return;
+      }
+      if (kyc.pdfStoragePath == null) return;
+      setState(() => _loadingKycDocuments = true);
+      try {
+        final pdfUrl = await _kycRepo.createSignedDocumentUrl(
+          kyc.pdfStoragePath!,
+        );
+        if (mounted) {
+          setState(() => _pdfSignedUrl = pdfUrl);
+          await launchExternalUrl(context, pdfUrl);
+        }
+      } on AppFailure catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _loadingKycDocuments = false);
+      }
+      return;
+    }
+
+    // For Aadhaar images, sign URLs only once on first expand.
+    if (_frontSignedUrl != null || _backSignedUrl != null) {
+      setState(() => _showKycDocuments = true);
+      return;
+    }
+
+    setState(() => _loadingKycDocuments = true);
+    try {
+      String? frontUrl;
+      String? backUrl;
+      if (kyc.frontStoragePath != null) {
+        frontUrl = await _kycRepo.createSignedDocumentUrl(
+          kyc.frontStoragePath!,
+        );
+      }
+      if (kyc.backStoragePath != null) {
+        backUrl = await _kycRepo.createSignedDocumentUrl(
+          kyc.backStoragePath!,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _frontSignedUrl = frontUrl;
+          _backSignedUrl = backUrl;
+          _showKycDocuments = true;
+        });
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingKycDocuments = false);
     }
   }
 
@@ -513,64 +559,101 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
             const SizedBox(height: 12),
             Card(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                      child: Text(
-                        'Personal & Contact Details',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.primary,
+                    Text(
+                      'Personal & Contact Details',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.phone_outlined,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                user.mobile.isNotEmpty ? user.mobile : '-',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (user.email != null && user.email!.isNotEmpty)
+                                Text(
+                                  user.email!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (user.mobile.isNotEmpty)
+                          IconButton.filledTonal(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Call ${user.fullName}',
+                            icon: const Icon(Icons.call, size: 18),
+                            onPressed: () =>
+                                launchPhoneCall(context, user.mobile),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 6,
+                      children: [
+                        _CompactInfoItem(
+                          icon: Icons.person_outline,
+                          text: user.gender.label,
+                        ),
+                        _CompactInfoItem(
+                          icon: Icons.cake_outlined,
+                          text: user.birthDate != null
+                              ? dateFmt.format(user.birthDate!)
+                              : 'DOB not set',
+                        ),
+                        if (user.anniversaryDate != null)
+                          _CompactInfoItem(
+                            icon: Icons.celebration_outlined,
+                            text: dateFmt.format(user.anniversaryDate!),
+                          ),
+                      ],
+                    ),
+                    if (user.formattedAddress != null &&
+                        user.formattedAddress!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 16,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              user.formattedAddress!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.phone_outlined),
-                      title: const Text('Mobile Number'),
-                      subtitle: Text(user.mobile.isNotEmpty ? user.mobile : '-'),
-                      trailing: user.mobile.isNotEmpty
-                          ? IconButton.filledTonal(
-                              tooltip: 'Call ${user.fullName}',
-                              icon: const Icon(Icons.call),
-                              onPressed: () =>
-                                  launchPhoneCall(context, user.mobile),
-                            )
-                          : null,
-                    ),
-                    if (user.email != null && user.email!.isNotEmpty)
-                      ListTile(
-                        leading: const Icon(Icons.email_outlined),
-                        title: const Text('Email'),
-                        subtitle: Text(user.email!),
-                      ),
-                    ListTile(
-                      leading: const Icon(Icons.person_outline),
-                      title: const Text('Gender'),
-                      subtitle: Text(user.gender.label),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.cake_outlined),
-                      title: const Text('Birth Date'),
-                      subtitle: Text(
-                        user.birthDate != null
-                            ? dateFmt.format(user.birthDate!)
-                            : 'Not set',
-                      ),
-                    ),
-                    if (user.anniversaryDate != null)
-                      ListTile(
-                        leading: const Icon(Icons.celebration_outlined),
-                        title: const Text('Anniversary Date'),
-                        subtitle: Text(dateFmt.format(user.anniversaryDate!)),
-                      ),
-                    ListTile(
-                      leading: const Icon(Icons.location_on_outlined),
-                      title: const Text('Address'),
-                      subtitle: Text(user.formattedAddress ?? 'Not provided'),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -873,17 +956,25 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Carpenter Orders (${_carpenterOrders.length}${_ordersHasMore ? '+' : ''})',
+                    'Recent Orders',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary,
                     ),
                   ),
                 ),
+                if (_carpenterOrders.isNotEmpty)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: _openAllCarpenterOrders,
+                    child: const Text('View All'),
+                  ),
                 IconButton(
                   tooltip: 'Refresh Orders',
                   icon: const Icon(Icons.refresh, size: 18),
-                  onPressed: () => _loadCarpenterOrders(reset: true),
+                  onPressed: _loadCarpenterOrders,
                 ),
               ],
             ),
@@ -978,13 +1069,10 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
               if (_ordersHasMore) ...[
                 const SizedBox(height: 8),
                 Center(
-                  child: OutlinedButton(
-                    onPressed: _loadingMoreOrders
-                        ? null
-                        : () => _loadCarpenterOrders(reset: false),
-                    child: Text(
-                      _loadingMoreOrders ? 'Loading...' : 'Load More Orders',
-                    ),
+                  child: OutlinedButton.icon(
+                    onPressed: _openAllCarpenterOrders,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Load More Orders'),
                   ),
                 ),
               ],
@@ -1020,6 +1108,15 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                     ),
                   ),
                 ),
+                if ((_showRedemptions && _carpenterRedemptions.isNotEmpty) ||
+                    (!_showRedemptions && _carpenterClaims.isNotEmpty))
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: _openAllCarpenterRewards,
+                    child: const Text('View All'),
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -1030,7 +1127,7 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                   selected: !_showRedemptions,
                   onSelected: (_) {
                     setState(() => _showRedemptions = false);
-                    _loadCarpenterRewardRequests(reset: true);
+                    _loadCarpenterRewardRequests();
                   },
                 ),
                 const SizedBox(width: 8),
@@ -1039,7 +1136,7 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
                   selected: _showRedemptions,
                   onSelected: (_) {
                     setState(() => _showRedemptions = true);
-                    _loadCarpenterRewardRequests(reset: true);
+                    _loadCarpenterRewardRequests();
                   },
                 ),
               ],
@@ -1153,13 +1250,10 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
             if (_rewardsHasMore) ...[
               const SizedBox(height: 8),
               Center(
-                child: OutlinedButton(
-                  onPressed: _loadingMoreRewardRequests
-                      ? null
-                      : () => _loadCarpenterRewardRequests(reset: false),
-                  child: Text(
-                    _loadingMoreRewardRequests ? 'Loading...' : 'Load More',
-                  ),
+                child: OutlinedButton.icon(
+                  onPressed: _openAllCarpenterRewards,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Load More'),
                 ),
               ),
             ],
@@ -1239,31 +1333,70 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
               ),
               const SizedBox(height: 10),
               if (_kyc!.documentType == KycDocumentType.aadhaarImage) ...[
-                Row(
-                  children: [
-                    if (_frontSignedUrl != null)
-                      Expanded(
-                        child: _ImagePreviewTile(
-                          label: 'Front',
-                          url: _frontSignedUrl!,
-                        ),
-                      ),
-                    if (_frontSignedUrl != null && _backSignedUrl != null)
-                      const SizedBox(width: 10),
-                    if (_backSignedUrl != null)
-                      Expanded(
-                        child: _ImagePreviewTile(
-                          label: 'Back',
-                          url: _backSignedUrl!,
-                        ),
-                      ),
+                if (_kyc!.frontStoragePath != null ||
+                    _kyc!.backStoragePath != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: _loadingKycDocuments ? null : _toggleKycDocuments,
+                    icon: _loadingKycDocuments
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            _showKycDocuments
+                                ? Icons.visibility_off_outlined
+                                : Icons.badge_outlined,
+                            size: 18,
+                          ),
+                    label: Text(
+                      _loadingKycDocuments
+                          ? 'Loading Aadhaar Images...'
+                          : _showKycDocuments
+                              ? 'Hide Aadhaar Images'
+                              : 'View Aadhaar Images',
+                    ),
+                  ),
+                  if (_showKycDocuments &&
+                      (_frontSignedUrl != null || _backSignedUrl != null)) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (_frontSignedUrl != null)
+                          Expanded(
+                            child: _ImagePreviewTile(
+                              label: 'Front',
+                              url: _frontSignedUrl!,
+                            ),
+                          ),
+                        if (_frontSignedUrl != null && _backSignedUrl != null)
+                          const SizedBox(width: 10),
+                        if (_backSignedUrl != null)
+                          Expanded(
+                            child: _ImagePreviewTile(
+                              label: 'Back',
+                              url: _backSignedUrl!,
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-              ] else if (_pdfSignedUrl != null) ...[
+                ],
+              ] else if (_kyc!.pdfStoragePath != null) ...[
                 OutlinedButton.icon(
-                  onPressed: () => launchExternalUrl(context, _pdfSignedUrl!),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Open Aadhaar PDF'),
+                  onPressed: _loadingKycDocuments ? null : _toggleKycDocuments,
+                  icon: _loadingKycDocuments
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.picture_as_pdf_outlined),
+                  label: Text(
+                    _loadingKycDocuments
+                        ? 'Opening Aadhaar PDF...'
+                        : 'Open Aadhaar PDF',
+                  ),
                 ),
               ],
               if (_kyc!.status == KycStatus.rejected &&
@@ -1308,6 +1441,35 @@ class _NetworkMemberDetailPageState extends State<NetworkMemberDetailPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CompactInfoItem extends StatelessWidget {
+  const _CompactInfoItem({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 15,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -16,6 +16,7 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForManufacturer(
     String manufacturerBusinessId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     OrderType? orderType,
     String? carpenterUserId,
     bool pendingPaymentsOnly = false,
@@ -25,6 +26,7 @@ class OrderRepository {
     final rows = await _service.fetchOrdersForManufacturer(
       manufacturerBusinessId,
       status: status,
+      statuses: statuses,
       orderType: orderType,
       carpenterUserId: carpenterUserId,
       pendingPaymentsOnly: pendingPaymentsOnly,
@@ -41,6 +43,7 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForDistributor(
     String distributorBusinessId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     OrderType? orderType,
     bool directCarpenterOnly = false,
     bool actionableReceivablesOnly = false,
@@ -51,6 +54,7 @@ class OrderRepository {
     final rows = await _service.fetchOrdersForDistributor(
       distributorBusinessId,
       status: status,
+      statuses: statuses,
       orderType: orderType,
       directCarpenterOnly: directCarpenterOnly,
       actionableReceivablesOnly: actionableReceivablesOnly,
@@ -68,6 +72,7 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForDealer(
     String dealerBusinessId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     OrderType? orderType,
     bool pendingPaymentsOnly = false,
     int page = 0,
@@ -76,6 +81,7 @@ class OrderRepository {
     final rows = await _service.fetchOrdersForDealer(
       dealerBusinessId,
       status: status,
+      statuses: statuses,
       orderType: orderType,
       pendingPaymentsOnly: pendingPaymentsOnly,
       page: page,
@@ -91,12 +97,14 @@ class OrderRepository {
   Future<PaginatedResult<OrderModel>> getOrdersForCarpenter(
     String carpenterUserId, {
     OrderStatus? status,
+    List<OrderStatus>? statuses,
     int page = 0,
     int pageSize = PaginatedResult.defaultPageSize,
   }) async {
     final rows = await _service.fetchOrdersForCarpenter(
       carpenterUserId,
       status: status,
+      statuses: statuses,
       page: page,
       pageSize: pageSize,
     );

@@ -6,6 +6,7 @@ import '../../../app/di/injection.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/goods_cntrl_brand.dart';
 import '../../../core/widgets/order_item_qty_label.dart';
+import '../../../core/widgets/order_status_filter_bar.dart';
 import '../../../core/widgets/paginated_list_view.dart';
 import '../../../core/widgets/profile_avatar_button.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -27,10 +28,11 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
   final _orderRepo = getIt<OrderRepository>();
   final _businessRepo = getIt<BusinessRepository>();
   final _navigator = getIt<CarpenterNavigator>();
-  OrderStatus? _selectedStatus;
+  OrderStatusFilter _selectedFilter = OrderStatusFilter.defaultFilter;
   List<OrderModel> _orders = const [];
   int _distributorCount = 0;
   int _manufacturerCount = 0;
+  bool _partnerCountsLoaded = false;
   int _page = 0;
   bool _hasMore = false;
   bool _loading = true;
@@ -71,21 +73,22 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
       final nextPage = reset ? 0 : _page + 1;
       final orderFuture = _orderRepo.getOrdersForCarpenter(
         userId,
-        status: _selectedStatus,
+        statuses: _selectedFilter.statuses,
         page: nextPage,
       );
-      final countsFuture = reset
+      final countsFuture = (reset && !_partnerCountsLoaded)
           ? _businessRepo
               .getCarpenterOrderPartners()
-              .then(
-                (partners) => (
+              .then((partners) {
+                _partnerCountsLoaded = true;
+                return (
                   distributorCount: partners.length,
                   manufacturerCount: partners
                       .expand((p) => p.manufacturerIds)
                       .toSet()
                       .length,
-                ),
-              )
+                );
+              })
               .catchError(
                 (_) => (
                   distributorCount: _distributorCount,
@@ -145,38 +148,17 @@ class _CarpenterOrdersTabState extends State<CarpenterOrdersTab> {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _selectedStatus == null,
-                  onSelected: (_) {
-                    setState(() => _selectedStatus = null);
-                    _load(reset: true);
-                  },
-                ),
-                const SizedBox(width: 8),
-                ...OrderStatus.values.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(s.label),
-                      selected: _selectedStatus == s,
-                      onSelected: (_) {
-                        setState(() => _selectedStatus = s);
-                        _load(reset: true);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          OrderStatusFilterBar(
+            selected: _selectedFilter,
+            onSelected: (filter) {
+              setState(() => _selectedFilter = filter);
+              _load(reset: true);
+            },
           ),
+          if (_loading && _orders.isNotEmpty)
+            const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: _loading
+            child: (_loading && _orders.isEmpty)
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                     ? EmptyStateView(
